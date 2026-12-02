@@ -1,0 +1,46 @@
+import { ShieldOff, LogOut } from 'lucide-react';
+
+interface UnauthorizedScreenProps {
+  email?: string;
+  onLogout: () => void;
+  loggingOut?: boolean;
+}
+
+export function UnauthorizedScreen({
+  email,
+  onLogout,
+  loggingOut = false,
+}: UnauthorizedScreenProps) {
+  return (
+    <div className="flex min-h-screen items-center justify-center bg-slate-50 px-4 py-12">
+      <div className="w-full max-w-md rounded-3xl border border-slate-200 bg-white p-8 text-center shadow-xl shadow-slate-200/50 sm:p-10">
+        <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-rose-50 text-rose-600 ring-1 ring-rose-100">
+          <ShieldOff className="h-7 w-7" />
+        </div>
+
+        <h1 className="mt-5 text-xl font-bold text-slate-900">Chưa được cấp quyền truy cập</h1>
+
+        <p className="mt-3 text-sm leading-relaxed text-slate-600">
+          Tài khoản của bạn chưa được cấp quyền truy cập hệ thống nội bộ. Vui lòng liên hệ Admin hoặc Manager.
+        </p>
+
+        {email && (
+          <div className="mt-5 rounded-xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-xs text-slate-500">
+            Email đang đăng nhập:{' '}
+            <span className="font-semibold text-slate-800">{email}</span>
+          </div>
+        )}
+
+        <button
+          type="button"
+          onClick={onLogout}
+          disabled={loggingOut}
+          className="mt-6 inline-flex w-full items-center justify-center gap-2 rounded-xl bg-slate-900 px-5 py-3 text-sm font-semibold text-white shadow-xs transition-colors hover:bg-slate-800 disabled:opacity-60"
+        >
+          <LogOut className="h-4 w-4" />
+          <span>{loggingOut ? 'Đang đăng xuất...' : 'Đăng xuất'}</span>
+        </button>
+      </div>
+    </div>
+  );
+}

@@ -1,0 +1,804 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  Plus,
+  Search,
+  Check,
+  X,
+  Pencil,
+  Trash2,
+  Eye,
+  Clock,
+  CheckCircle2,
+  XCircle,
+  Layers,
+  FilterX,
+  RefreshCw,
+  MessageSquareWarning,
+} from 'lucide-react';
+import {
+  RECORD_STATUSES,
+  canEditOrDeleteRecord,
+  isManagerOrAdmin,
+  type DataRecord,
+  type RecordStats,
+  type RecordStatus,
+  type User,
+} from '../../shared/types';
+import { api, ApiError } from '../lib/api';
+import { StatusBadge } from './Badges';
+import { formatDateTime, getInitials } from '../lib/format';
+import { RecordFormModal } from './RecordFormModal';
+import { DenyModal } from './DenyModal';
+import { RecordDetailModal } from './RecordDetailModal';
+import { ConfirmModal } from './ConfirmModal';
+
+interface RecordsDashboardProps {
+  user: User;
+  onNotify: (type: 'success' | 'error', text: string) => void;
+  onSessionExpired: () => void;
+}
+
+export function RecordsDashboard({
+  user,
+  onNotify,
+  onSessionExpired,
+}: RecordsDashboardProps) {
+  const isReviewer = isManagerOrAdmin(user.role);
+
+  const [records, setRecords] = useState<DataRecord[]>([]);
+  const [stats, setStats] = useState<RecordStats>({
+    total: 0,
+    pending: 0,
+    approved: 0,
+    denied: 0,
+  });
+  const [creators, setCreators] = useState<Array<{ name: string; email: string }>>([]);
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+
+  // Filters
+  const [search, setSearch] = useState('');
+  const [debouncedSearch, setDebouncedSearch] = useState('');
+  const [statusFilter, setStatusFilter] = useState<string>('');
+  const [creatorFilter, setCreatorFilter] = useState<string>('');
+  const [dateFrom, setDateFrom] = useState<string>('');
+  const [dateTo, setDateTo] = useState<string>('');
+
+  // Modals & action state
+  const [formOpen, setFormOpen] = useState(false);
+  const [editingRecord, setEditingRecord] = useState<DataRecord | null>(null);
+  const [formSubmitting, setFormSubmitting] = useState(false);
+
+  const [denyingRecord, setDenyingRecord] = useState<DataRecord | null>(null);
+  const [reviewingId, setReviewingId] = useState<string | null>(null);
+
+  const [viewingRecord, setViewingRecord] = useState<DataRecord | null>(null);
+
+  const [deletingRecord, setDeletingRecord] = useState<DataRecord | null>(null);
+  const [deleteLoading, setDeleteLoading] = useState(false);
+
+  useEffect(() => {
+    const timer = setTimeout(() => setDebouncedSearch(search.trim()), 250);
+    return () => clearTimeout(timer);
+  }, [search]);
+
+  const fetchRecords = useCallback(
+    async (silent = false) => {
+      if (silent) {
+        setRefreshing(true);
+      } else {
+        setLoading(true);
+      }
+      try {
+        const res = await api.getRecords({
+          search: debouncedSearch || undefined,
+          status: statusFilter || undefined,
+          createdBy: creatorFilter || undefined,
+          dateFrom: dateFrom || undefined,
+          dateTo: dateTo || undefined,
+        });
+        setRecords(res.records);
+        setStats(res.stats);
+        setCreators(res.creators);
+      } catch (err) {
+        if (err instanceof ApiError && (err.status === 401 || err.code === 'NOT_WHITELISTED')) {
+          onSessionExpired();
+          return;
+        }
+        onNotify('error', err instanceof Error ? err.message : 'Không thể tải danh sách dữ liệu.');
+      } finally {
+        setLoading(false);
+        setRefreshing(false);
+      }
+    },
+    [debouncedSearch, statusFilter, creatorFilter, dateFrom, dateTo, onNotify, onSessionExpired]
+  );
+
+  useEffect(() => {
+    fetchRecords();
+  }, [fetchRecords]);
+
+  const hasActiveFilters = useMemo(
+    () => Boolean(search.trim() || statusFilter || creatorFilter || dateFrom || dateTo),
+    [search, statusFilter, creatorFilter, dateFrom, dateTo]
+  );
+
+  function clearFilters() {
+    setSearch('');
+    setDebouncedSearch('');
+    setStatusFilter('');
+    setCreatorFilter('');
+    setDateFrom('');
+    setDateTo('');
+  }
+
+  function handleOpenCreate() {
+    setEditingRecord(null);
+    setFormOpen(true);
+  }
+
+  function handleOpenEdit(record: DataRecord) {
+    setEditingRecord(record);
+    setFormOpen(true);
+  }
+
+  async function handleFormSubmit(payload: {
+    title: string;
+    category: string;
+    description: string;
+    status?: RecordStatus;
+    reject_reason?: string | null;
+  }) {
+    setFormSubmitting(true);
+    try {
+      if (editingRecord) {
+        await api.updateRecord(editingRecord.id, payload);
+        onNotify('success', 'Đã cập nhật bản ghi thành công.');
+      } else {
+        await api.createRecord({
+          title: payload.title,
+          category: payload.category,
+          description: payload.description,
+        });
+        onNotify('success', 'Đã tạo mới bản ghi (trạng thái Pending).');
+      }
+      setFormOpen(false);
+      setEditingRecord(null);
+      await fetchRecords(true);
+    } catch (err) {
+      if (err instanceof ApiError && (err.status === 401 || err.code === 'NOT_WHITELISTED')) {
+        onSessionExpired();
+      }
+      throw err;
+    } finally {
+      setFormSubmitting(false);
+    }
+  }
+
+  async function handleQuickApprove(record: DataRecord) {
+    setReviewingId(record.id);
+    try {
+      await api.reviewRecord(record.id, { status: 'Approved' });
+      onNotify('success', `Đã duyệt (Approved): "${record.title}"`);
+      await fetchRecords(true);
+    } catch (err) {
+      if (err instanceof ApiError && (err.status === 401 || err.code === 'NOT_WHITELISTED')) {
+        onSessionExpired();
+        return;
+      }
+      onNotify('error', err instanceof Error ? err.message : 'Không thể duyệt bản ghi.');
+    } finally {
+      setReviewingId(null);
+    }
+  }
+
+  async function handleConfirmDeny(reason: string) {
+    if (!denyingRecord) return;
+    setReviewingId(denyingRecord.id);
+    try {
+      await api.reviewRecord(denyingRecord.id, {
+        status: 'Denied',
+        reject_reason: reason,
+      });
+      onNotify('success', `Đã từ chối (Denied): "${denyingRecord.title}"`);
+      setDenyingRecord(null);
+      await fetchRecords(true);
+    } catch (err) {
+      if (err instanceof ApiError && (err.status === 401 || err.code === 'NOT_WHITELISTED')) {
+        onSessionExpired();
+        return;
+      }
+      onNotify('error', err instanceof Error ? err.message : 'Không thể từ chối bản ghi.');
+    } finally {
+      setReviewingId(null);
+    }
+  }
+
+  async function handleConfirmDelete() {
+    if (!deletingRecord) return;
+    setDeleteLoading(true);
+    try {
+      await api.deleteRecord(deletingRecord.id);
+      onNotify('success', 'Đã xóa bản ghi.');
+      setDeletingRecord(null);
+      await fetchRecords(true);
+    } catch (err) {
+      if (err instanceof ApiError && (err.status === 401 || err.code === 'NOT_WHITELISTED')) {
+        onSessionExpired();
+        return;
+      }
+      onNotify('error', err instanceof Error ? err.message : 'Không thể xóa bản ghi.');
+    } finally {
+      setDeleteLoading(false);
+    }
+  }
+
+  const statCards: Array<{
+    key: string;
+    label: string;
+    value: number;
+    icon: typeof Layers;
+    filterValue: string;
+    iconBg: string;
+    activeRing: string;
+  }> = [
+    {
+      key: 'total',
+      label: 'Tổng số mục',
+      value: stats.total,
+      icon: Layers,
+      filterValue: '',
+      iconBg: 'bg-indigo-50 text-indigo-600',
+      activeRing: 'ring-indigo-500 border-indigo-300',
+    },
+    {
+      key: 'pending',
+      label: 'Đang chờ duyệt',
+      value: stats.pending,
+      icon: Clock,
+      filterValue: 'Pending',
+      iconBg: 'bg-amber-50 text-amber-600',
+      activeRing: 'ring-amber-500 border-amber-300',
+    },
+    {
+      key: 'approved',
+      label: 'Đã duyệt',
+      value: stats.approved,
+      icon: CheckCircle2,
+      filterValue: 'Approved',
+      iconBg: 'bg-emerald-50 text-emerald-600',
+      activeRing: 'ring-emerald-500 border-emerald-300',
+    },
+    {
+      key: 'denied',
+      label: 'Từ chối',
+      value: stats.denied,
+      icon: XCircle,
+      filterValue: 'Denied',
+      iconBg: 'bg-rose-50 text-rose-600',
+      activeRing: 'ring-rose-500 border-rose-300',
+    },
+  ];
+
+  return (
+    <div className="space-y-6">
+      {/* Top heading + Primary CTA */}
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <h1 className="text-xl font-bold tracking-tight text-slate-900 sm:text-2xl">
+            Danh sách dữ liệu nội bộ
+          </h1>
+          <p className="mt-1 text-sm text-slate-500">
+            {isReviewer
+              ? 'Theo dõi, lọc và duyệt nhanh các mục dữ liệu từ toàn bộ thành viên team SS-02.'
+              : 'Tạo mới dữ liệu và theo dõi trạng thái duyệt. Bạn chỉ có thể sửa/xóa bản ghi của mình khi đang Pending.'}
+          </p>
+        </div>
+
+        <div className="flex items-center gap-2.5">
+          <button
+            type="button"
+            onClick={() => fetchRecords(true)}
+            disabled={refreshing}
+            title="Làm mới dữ liệu"
+            className="inline-flex items-center justify-center rounded-xl border border-slate-200 bg-white p-2.5 text-slate-600 shadow-xs transition-colors hover:bg-slate-50 hover:text-slate-900 disabled:opacity-50"
+          >
+            <RefreshCw className={`h-4 w-4 ${refreshing ? 'animate-spin' : ''}`} />
+          </button>
+          <button
+            type="button"
+            onClick={handleOpenCreate}
+            className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm shadow-indigo-600/20 transition-all hover:bg-indigo-700 active:scale-[0.99] sm:flex-initial"
+          >
+            <Plus className="h-4 w-4 stroke-[2.5]" />
+            <span>Tạo mới</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Quick Stat Cards */}
+      <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
+        {statCards.map((card) => {
+          const Icon = card.icon;
+          const isSelected = statusFilter === card.filterValue && (card.filterValue !== '' || !statusFilter);
+          return (
+            <button
+              key={card.key}
+              type="button"
+              onClick={() =>
+                setStatusFilter((prev) =>
+                  prev === card.filterValue ? '' : card.filterValue
+                )
+              }
+              className={`group flex flex-col justify-between rounded-2xl border bg-white p-4 text-left shadow-xs transition-all hover:shadow-md sm:p-5 ${
+                isSelected && card.filterValue !== ''
+                  ? `ring-2 ${card.activeRing}`
+                  : 'border-slate-200/80 hover:border-slate-300'
+              }`}
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-medium text-slate-500 sm:text-sm">
+                  {card.label}
+                </span>
+                <div className={`flex h-9 w-9 items-center justify-center rounded-xl ${card.iconBg}`}>
+                  <Icon className="h-4 w-4 sm:h-5 sm:w-5" />
+                </div>
+              </div>
+              <p className="mt-3 text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">
+                {card.value}
+              </p>
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Filter Bar */}
+      <div className="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-xs">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-12">
+          {/* Search */}
+          <div className="relative lg:col-span-4">
+            <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+            <input
+              type="text"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Tìm tiêu đề, phân loại, người tạo..."
+              className="w-full rounded-xl border border-slate-200 bg-slate-50/70 py-2.5 pl-10 pr-3.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:bg-white focus:ring-2 focus:ring-indigo-500/20 focus:outline-none"
+            />
+          </div>
+
+          {/* Employee filter */}
+          <div className="lg:col-span-3">
+            <select
+              aria-label="Lọc theo tên nhân viên"
+              value={creatorFilter}
+              onChange={(e) => setCreatorFilter(e.target.value)}
+              className="w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2.5 text-sm text-slate-800 focus:border-indigo-500 focus:bg-white focus:ring-2 focus:ring-indigo-500/20 focus:outline-none"
+            >
+              <option value="">Tất cả nhân viên</option>
+              {creators.map((c) => (
+                <option key={c.email} value={c.email}>
+                  {c.name}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          {/* Status filter */}
+          <div className="lg:col-span-2">
+            <select
+              aria-label="Lọc theo trạng thái"
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value)}
+              className="w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2.5 text-sm text-slate-800 focus:border-indigo-500 focus:bg-white focus:ring-2 focus:ring-indigo-500/20 focus:outline-none"
+            >
+              <option value="">Tất cả trạng thái</option>
+              {RECORD_STATUSES.map((s) => (
+                <option key={s} value={s}>
+                  {s}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          {/* Date range */}
+          <div className="grid grid-cols-2 gap-2 sm:col-span-2 lg:col-span-3">
+            <input
+              type="date"
+              aria-label="Từ ngày"
+              title="Từ ngày"
+              value={dateFrom}
+              onChange={(e) => setDateFrom(e.target.value)}
+              className="w-full rounded-xl border border-slate-200 bg-slate-50/70 px-2.5 py-2.5 text-xs text-slate-700 focus:border-indigo-500 focus:bg-white focus:ring-2 focus:ring-indigo-500/20 focus:outline-none"
+            />
+            <input
+              type="date"
+              aria-label="Đến ngày"
+              title="Đến ngày"
+              value={dateTo}
+              onChange={(e) => setDateTo(e.target.value)}
+              className="w-full rounded-xl border border-slate-200 bg-slate-50/70 px-2.5 py-2.5 text-xs text-slate-700 focus:border-indigo-500 focus:bg-white focus:ring-2 focus:ring-indigo-500/20 focus:outline-none"
+            />
+          </div>
+        </div>
+
+        {hasActiveFilters && (
+          <div className="mt-3 flex items-center justify-between border-t border-slate-100 pt-3 text-xs text-slate-500">
+            <span>
+              Đang hiển thị <strong className="text-slate-800">{records.length}</strong> bản ghi phù hợp
+            </span>
+            <button
+              type="button"
+              onClick={clearFilters}
+              className="inline-flex items-center gap-1 font-medium text-indigo-600 hover:text-indigo-700"
+            >
+              <FilterX className="h-3.5 w-3.5" />
+              Xóa bộ lọc
+            </button>
+          </div>
+        )}
+      </div>
+
+      {/* Records List: Loading / Empty / Desktop Table + Mobile Cards */}
+      {loading ? (
+        <div className="rounded-2xl border border-slate-200/80 bg-white p-12 text-center shadow-xs">
+          <div className="mx-auto h-8 w-8 animate-spin rounded-full border-2 border-indigo-600 border-t-transparent" />
+          <p className="mt-3 text-sm text-slate-500">Đang tải dữ liệu...</p>
+        </div>
+      ) : records.length === 0 ? (
+        <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-12 text-center">
+          <Layers className="mx-auto h-10 w-10 text-slate-300" />
+          <h3 className="mt-3 text-base font-semibold text-slate-800">
+            {hasActiveFilters ? 'Không tìm thấy bản ghi phù hợp' : 'Chưa có dữ liệu nào'}
+          </h3>
+          <p className="mt-1 text-sm text-slate-500">
+            {hasActiveFilters
+              ? 'Hãy thử thay đổi từ khóa hoặc xóa bớt điều kiện lọc.'
+              : 'Nhấn nút "Tạo mới" để thêm mục dữ liệu đầu tiên cho team SS-02.'}
+          </p>
+          {hasActiveFilters ? (
+            <button
+              type="button"
+              onClick={clearFilters}
+              className="mt-4 inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+            >
+              <FilterX className="h-4 w-4" />
+              Xóa bộ lọc
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={handleOpenCreate}
+              className="mt-4 inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-sm font-semibold text-white hover:bg-indigo-700"
+            >
+              <Plus className="h-4 w-4" />
+              Tạo mới ngay
+            </button>
+          )}
+        </div>
+      ) : (
+        <>
+          {/* Desktop Table */}
+          <div className="hidden overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-xs md:block">
+            <div className="overflow-x-auto">
+              <table className="min-w-full divide-y divide-slate-200">
+                <thead className="bg-slate-50/80">
+                  <tr>
+                    <th className="px-5 py-3.5 text-left text-xs font-semibold uppercase tracking-wider text-slate-500">
+                      Nội dung / Phân loại
+                    </th>
+                    <th className="px-4 py-3.5 text-left text-xs font-semibold uppercase tracking-wider text-slate-500">
+                      Người tạo
+                    </th>
+                    <th className="px-4 py-3.5 text-left text-xs font-semibold uppercase tracking-wider text-slate-500">
+                      Trạng thái
+                    </th>
+                    <th className="px-4 py-3.5 text-left text-xs font-semibold uppercase tracking-wider text-slate-500">
+                      Ngày tạo
+                    </th>
+                    <th className="px-5 py-3.5 text-right text-xs font-semibold uppercase tracking-wider text-slate-500">
+                      Thao tác
+                    </th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 bg-white">
+                  {records.map((rec) => {
+                    const canModify = canEditOrDeleteRecord(user, rec);
+                    const isBusy = reviewingId === rec.id;
+
+                    return (
+                      <tr
+                        key={rec.id}
+                        className="transition-colors hover:bg-slate-50/70"
+                      >
+                        <td className="max-w-md px-5 py-4 align-top">
+                          <div className="flex flex-col gap-1.5">
+                            <div className="flex items-start gap-2">
+                              <button
+                                type="button"
+                                onClick={() => setViewingRecord(rec)}
+                                className="text-left text-sm font-semibold text-slate-900 hover:text-indigo-600"
+                              >
+                                {rec.title}
+                              </button>
+                            </div>
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="inline-flex items-center rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600">
+                                {rec.category}
+                              </span>
+                            </div>
+                            {rec.description && (
+                              <p className="line-clamp-2 text-xs leading-relaxed text-slate-500">
+                                {rec.description}
+                              </p>
+                            )}
+                            {rec.status === 'Denied' && rec.reject_reason && (
+                              <div className="mt-1 flex items-start gap-1.5 rounded-lg border border-rose-200/70 bg-rose-50/70 px-2.5 py-1.5 text-xs text-rose-800">
+                                <MessageSquareWarning className="mt-0.5 h-3.5 w-3.5 shrink-0 text-rose-500" />
+                                <span>
+                                  <strong className="font-semibold">Lý do:</strong> {rec.reject_reason}
+                                </span>
+                              </div>
+                            )}
+                          </div>
+                        </td>
+
+                        <td className="whitespace-nowrap px-4 py-4 align-top">
+                          <div className="flex items-center gap-2.5">
+                            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-slate-100 text-xs font-semibold text-slate-700">
+                              {getInitials(rec.created_by_name)}
+                            </div>
+                            <div className="min-w-0">
+                              <p className="text-sm font-medium text-slate-800">
+                                {rec.created_by_name}
+                              </p>
+                              <p className="text-xs text-slate-400">{rec.created_by_email}</p>
+                            </div>
+                          </div>
+                        </td>
+
+                        <td className="whitespace-nowrap px-4 py-4 align-top">
+                          <div className="flex flex-col items-start gap-1">
+                            <StatusBadge status={rec.status} />
+                            {rec.reviewed_by_name && (
+                              <span className="text-[11px] text-slate-400">
+                                bởi {rec.reviewed_by_name}
+                              </span>
+                            )}
+                          </div>
+                        </td>
+
+                        <td className="whitespace-nowrap px-4 py-4 align-top text-xs text-slate-600">
+                          <div>{formatDateTime(rec.created_at)}</div>
+                          {rec.updated_at !== rec.created_at && (
+                            <div className="mt-0.5 text-[11px] text-slate-400">
+                              Sửa: {formatDateTime(rec.updated_at)}
+                            </div>
+                          )}
+                        </td>
+
+                        <td className="whitespace-nowrap px-5 py-4 align-top text-right">
+                          <div className="inline-flex items-center justify-end gap-1.5">
+                            {isReviewer && (
+                              <>
+                                {rec.status !== 'Approved' && (
+                                  <button
+                                    type="button"
+                                    disabled={isBusy}
+                                    onClick={() => handleQuickApprove(rec)}
+                                    title="Approve (Duyệt)"
+                                    className="inline-flex items-center gap-1 rounded-lg bg-emerald-50 px-2.5 py-1.5 text-xs font-semibold text-emerald-700 ring-1 ring-inset ring-emerald-200 transition-colors hover:bg-emerald-600 hover:text-white disabled:opacity-50"
+                                  >
+                                    <Check className="h-3.5 w-3.5" />
+                                    <span>Approve</span>
+                                  </button>
+                                )}
+                                {rec.status !== 'Denied' && (
+                                  <button
+                                    type="button"
+                                    disabled={isBusy}
+                                    onClick={() => setDenyingRecord(rec)}
+                                    title="Deny (Từ chối)"
+                                    className="inline-flex items-center gap-1 rounded-lg bg-rose-50 px-2.5 py-1.5 text-xs font-semibold text-rose-700 ring-1 ring-inset ring-rose-200 transition-colors hover:bg-rose-600 hover:text-white disabled:opacity-50"
+                                  >
+                                    <X className="h-3.5 w-3.5" />
+                                    <span>Deny</span>
+                                  </button>
+                                )}
+                              </>
+                            )}
+
+                            <button
+                              type="button"
+                              onClick={() => setViewingRecord(rec)}
+                              title="Xem chi tiết"
+                              className="rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700"
+                            >
+                              <Eye className="h-4 w-4" />
+                            </button>
+
+                            {canModify && (
+                              <>
+                                <button
+                                  type="button"
+                                  onClick={() => handleOpenEdit(rec)}
+                                  title="Sửa"
+                                  className="rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-indigo-50 hover:text-indigo-600"
+                                >
+                                  <Pencil className="h-4 w-4" />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setDeletingRecord(rec)}
+                                  title="Xóa"
+                                  className="rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-rose-50 hover:text-rose-600"
+                                >
+                                  <Trash2 className="h-4 w-4" />
+                                </button>
+                              </>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          {/* Mobile Card Layout */}
+          <div className="space-y-3 md:hidden">
+            {records.map((rec) => {
+              const canModify = canEditOrDeleteRecord(user, rec);
+              const isBusy = reviewingId === rec.id;
+
+              return (
+                <div
+                  key={rec.id}
+                  className="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-xs"
+                >
+                  <div className="flex items-start justify-between gap-3">
+                    <span className="inline-flex items-center rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600">
+                      {rec.category}
+                    </span>
+                    <StatusBadge status={rec.status} />
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => setViewingRecord(rec)}
+                    className="mt-2 block text-left text-base font-semibold leading-snug text-slate-900"
+                  >
+                    {rec.title}
+                  </button>
+
+                  {rec.description && (
+                    <p className="mt-1.5 line-clamp-3 text-xs leading-relaxed text-slate-600">
+                      {rec.description}
+                    </p>
+                  )}
+
+                  {rec.status === 'Denied' && rec.reject_reason && (
+                    <div className="mt-2.5 flex items-start gap-1.5 rounded-xl border border-rose-200/70 bg-rose-50/70 p-2.5 text-xs text-rose-800">
+                      <MessageSquareWarning className="mt-0.5 h-3.5 w-3.5 shrink-0 text-rose-500" />
+                      <span>
+                        <strong className="font-semibold">Lý do:</strong> {rec.reject_reason}
+                      </span>
+                    </div>
+                  )}
+
+                  <div className="mt-3 flex items-center justify-between border-t border-slate-100 pt-3 text-xs text-slate-500">
+                    <div className="min-w-0 truncate">
+                      <span className="font-medium text-slate-700">{rec.created_by_name}</span>
+                    </div>
+                    <span className="shrink-0">{formatDateTime(rec.created_at)}</span>
+                  </div>
+
+                  <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-slate-100 pt-3">
+                    {isReviewer && rec.status !== 'Approved' && (
+                      <button
+                        type="button"
+                        disabled={isBusy}
+                        onClick={() => handleQuickApprove(rec)}
+                        className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-3 py-2 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
+                      >
+                        <Check className="h-3.5 w-3.5" />
+                        Approve
+                      </button>
+                    )}
+                    {isReviewer && rec.status !== 'Denied' && (
+                      <button
+                        type="button"
+                        disabled={isBusy}
+                        onClick={() => setDenyingRecord(rec)}
+                        className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-rose-600 px-3 py-2 text-xs font-semibold text-white hover:bg-rose-700 disabled:opacity-50"
+                      >
+                        <X className="h-3.5 w-3.5" />
+                        Deny
+                      </button>
+                    )}
+
+                    <button
+                      type="button"
+                      onClick={() => setViewingRecord(rec)}
+                      className="inline-flex items-center justify-center gap-1 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-700"
+                    >
+                      <Eye className="h-3.5 w-3.5" />
+                      Xem
+                    </button>
+
+                    {canModify && (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => handleOpenEdit(rec)}
+                          className="inline-flex items-center justify-center gap-1 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-indigo-600"
+                        >
+                          <Pencil className="h-3.5 w-3.5" />
+                          Sửa
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setDeletingRecord(rec)}
+                          className="inline-flex items-center justify-center gap-1 rounded-xl border border-rose-200 bg-white px-3 py-2 text-xs font-medium text-rose-600"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                          Xóa
+                        </button>
+                      </>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </>
+      )}
+
+      {/* Modals */}
+      <RecordFormModal
+        open={formOpen}
+        user={user}
+        record={editingRecord}
+        submitting={formSubmitting}
+        onSubmit={handleFormSubmit}
+        onClose={() => {
+          setFormOpen(false);
+          setEditingRecord(null);
+        }}
+      />
+
+      <DenyModal
+        record={denyingRecord}
+        submitting={reviewingId !== null}
+        onConfirm={handleConfirmDeny}
+        onClose={() => setDenyingRecord(null)}
+      />
+
+      <RecordDetailModal
+        record={viewingRecord}
+        user={user}
+        onClose={() => setViewingRecord(null)}
+        onEdit={handleOpenEdit}
+        onDelete={setDeletingRecord}
+        onApprove={handleQuickApprove}
+        onDeny={setDenyingRecord}
+      />
+
+      <ConfirmModal
+        open={Boolean(deletingRecord)}
+        title="Xóa bản ghi này?"
+        description={
+          deletingRecord
+            ? `Bạn có chắc chắn muốn xóa bản ghi "${deletingRecord.title}"? Hành động này không thể hoàn tác.`
+            : ''
+        }
+        confirmLabel="Xóa bản ghi"
+        loading={deleteLoading}
+        onConfirm={handleConfirmDelete}
+        onCancel={() => setDeletingRecord(null)}
+      />
+    </div>
+  );
+}

@@ -1,0 +1,51 @@
+import type { RecordStatus, UserRole } from '../../shared/types';
+
+export function RoleBadge({ role }: { role: UserRole }) {
+  const styles: Record<UserRole, string> = {
+    Admin: 'bg-violet-50 text-violet-700 ring-violet-200',
+    Manager: 'bg-sky-50 text-sky-700 ring-sky-200',
+    Member: 'bg-slate-100 text-slate-700 ring-slate-200',
+  };
+
+  return (
+    <span
+      className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold ring-1 ring-inset ${styles[role]}`}
+    >
+      {role}
+    </span>
+  );
+}
+
+export function StatusBadge({ status }: { status: RecordStatus }) {
+  const config: Record<
+    RecordStatus,
+    { label: string; badgeClass: string; dotClass: string }
+  > = {
+    Pending: {
+      label: 'Pending',
+      badgeClass: 'bg-amber-50 text-amber-800 ring-amber-200',
+      dotClass: 'bg-amber-500',
+    },
+    Approved: {
+      label: 'Approved',
+      badgeClass: 'bg-emerald-50 text-emerald-700 ring-emerald-200',
+      dotClass: 'bg-emerald-500',
+    },
+    Denied: {
+      label: 'Denied',
+      badgeClass: 'bg-rose-50 text-rose-700 ring-rose-200',
+      dotClass: 'bg-rose-500',
+    },
+  };
+
+  const item = config[status];
+
+  return (
+    <span
+      className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold ring-1 ring-inset ${item.badgeClass}`}
+    >
+      <span className={`h-1.5 w-1.5 rounded-full ${item.dotClass}`} />
+      {item.label}
+    </span>
+  );
+}
