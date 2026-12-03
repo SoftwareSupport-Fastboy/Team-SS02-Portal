@@ -7,6 +7,9 @@ import {
   XCircle,
   Pencil,
   Trash2,
+  ExternalLink,
+  Image as ImageIcon,
+  Check,
 } from 'lucide-react';
 import {
   canEditOrDeleteRecord,
@@ -40,18 +43,30 @@ export function RecordDetailModal({
 
   const isReviewer = isManagerOrAdmin(user.role);
   const canModify = canEditOrDeleteRecord(user, record);
+  const images = Array.isArray(record.images) ? record.images : [];
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-xs">
-      <div className="max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-2xl border border-slate-200 bg-white shadow-xl dark:border-slate-800 dark:bg-slate-900">
+      <div className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl border border-slate-200 bg-white shadow-xl dark:border-slate-800 dark:bg-slate-900">
         <div className="flex items-start justify-between gap-4 border-b border-slate-100 px-6 py-4 dark:border-slate-800">
           <div className="space-y-1.5">
             <div className="flex flex-wrap items-center gap-2">
               <StatusBadge status={record.status} />
-              <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+              <span className="inline-flex items-center gap-1 rounded-full bg-indigo-50 px-2.5 py-0.5 text-xs font-semibold text-indigo-700 dark:bg-indigo-950/70 dark:text-indigo-300">
                 <Tag className="h-3 w-3" />
                 {record.category}
               </span>
+              {record.case_id && (
+                <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-mono font-semibold text-slate-700 dark:bg-slate-800 dark:text-slate-300">
+                  #{record.case_id}
+                </span>
+              )}
+              {record.is_solved && (
+                <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-700 dark:bg-emerald-950/70 dark:text-emerald-300">
+                  <Check className="h-3 w-3" />
+                  Đã Solve Ticket
+                </span>
+              )}
             </div>
             <h2 className="text-lg font-semibold leading-snug text-slate-900 dark:text-white">
               {record.title}
@@ -67,9 +82,59 @@ export function RecordDetailModal({
         </div>
 
         <div className="space-y-5 p-6">
+          {/* Structured Metadata Grid */}
+          {(record.criteria || record.service || record.ss_score || record.ticket_url) && (
+            <div className="grid grid-cols-1 gap-3 rounded-xl border border-slate-200/80 bg-slate-50/70 p-4 text-xs sm:grid-cols-3 dark:border-slate-800 dark:bg-slate-800/40">
+              {record.criteria && (
+                <div>
+                  <span className="block text-slate-400 dark:text-slate-500">Tiêu chí</span>
+                  <span className="mt-0.5 block font-semibold text-slate-800 dark:text-slate-100">
+                    {record.criteria}
+                  </span>
+                </div>
+              )}
+              {record.service && (
+                <div>
+                  <span className="block text-slate-400 dark:text-slate-500">Dịch vụ</span>
+                  <span className="mt-0.5 block font-semibold text-slate-800 dark:text-slate-100">
+                    {record.service}
+                  </span>
+                </div>
+              )}
+              {record.ss_score && (
+                <div>
+                  <span className="block text-slate-400 dark:text-slate-500">
+                    Tính Solving Skill
+                  </span>
+                  <span className="mt-0.5 block font-semibold text-indigo-600 dark:text-indigo-400">
+                    {record.ss_score}
+                  </span>
+                </div>
+              )}
+              {record.ticket_url && (
+                <div className="sm:col-span-3 border-t border-slate-200/70 pt-2.5 dark:border-slate-700/70">
+                  <span className="block text-slate-400 dark:text-slate-500">Ticket tài liệu</span>
+                  <a
+                    href={
+                      /^https?:\/\//i.test(record.ticket_url)
+                        ? record.ticket_url
+                        : `https://${record.ticket_url}`
+                    }
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="mt-0.5 inline-flex items-center gap-1 break-all font-medium text-indigo-600 hover:underline dark:text-indigo-400"
+                  >
+                    <span>{record.ticket_url}</span>
+                    <ExternalLink className="h-3.5 w-3.5 shrink-0" />
+                  </a>
+                </div>
+              )}
+            </div>
+          )}
+
           <div>
             <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-400 dark:text-slate-500">
-              Chi tiết / Ghi chú
+              Leader phản hồi / Ghi chú
             </h3>
             <div className="mt-2 whitespace-pre-wrap rounded-xl border border-slate-200/80 bg-slate-50/70 p-4 text-sm leading-relaxed text-slate-700 dark:border-slate-800 dark:bg-slate-800/50 dark:text-slate-200">
               {record.description || (
@@ -79,6 +144,32 @@ export function RecordDetailModal({
               )}
             </div>
           </div>
+
+          {images.length > 0 && (
+            <div>
+              <h3 className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-slate-400 dark:text-slate-500">
+                <ImageIcon className="h-3.5 w-3.5" />
+                Ảnh đính kèm ({images.length})
+              </h3>
+              <div className="mt-2 grid grid-cols-2 gap-3 sm:grid-cols-3">
+                {images.map((src, idx) => (
+                  <a
+                    key={`${idx}-${src.slice(0, 32)}`}
+                    href={src}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="group overflow-hidden rounded-xl border border-slate-200 bg-slate-100 dark:border-slate-700 dark:bg-slate-800"
+                  >
+                    <img
+                      src={src}
+                      alt={`Ảnh minh chứng ${idx + 1}`}
+                      className="aspect-video w-full object-cover transition-transform group-hover:scale-105"
+                    />
+                  </a>
+                ))}
+              </div>
+            </div>
+          )}
 
           {record.status === 'Denied' && (
             <div className="rounded-xl border border-rose-200 bg-rose-50/70 p-4 dark:border-rose-900/60 dark:bg-rose-950/40">

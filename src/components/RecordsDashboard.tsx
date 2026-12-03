@@ -14,17 +14,19 @@ import {
   FilterX,
   RefreshCw,
   MessageSquareWarning,
+  Image as ImageIcon,
+  ExternalLink,
 } from 'lucide-react';
 import {
+  RECORD_CATEGORIES,
   RECORD_STATUSES,
   canEditOrDeleteRecord,
   isManagerOrAdmin,
   type DataRecord,
   type RecordStats,
-  type RecordStatus,
   type User,
 } from '../../shared/types';
-import { api, ApiError } from '../lib/api';
+import { api, ApiError, type RecordInputPayload } from '../lib/api';
 import { StatusBadge } from './Badges';
 import { formatDateTime, getInitials } from '../lib/format';
 import { RecordFormModal } from './RecordFormModal';
@@ -59,6 +61,7 @@ export function RecordsDashboard({
   // Filters
   const [search, setSearch] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
+  const [categoryFilter, setCategoryFilter] = useState<string>('');
   const [statusFilter, setStatusFilter] = useState<string>('');
   const [creatorFilter, setCreatorFilter] = useState<string>('');
   const [dateFrom, setDateFrom] = useState<string>('');
@@ -92,6 +95,7 @@ export function RecordsDashboard({
       try {
         const res = await api.getRecords({
           search: debouncedSearch || undefined,
+          category: categoryFilter || undefined,
           status: statusFilter || undefined,
           createdBy: creatorFilter || undefined,
           dateFrom: dateFrom || undefined,
@@ -111,7 +115,16 @@ export function RecordsDashboard({
         setRefreshing(false);
       }
     },
-    [debouncedSearch, statusFilter, creatorFilter, dateFrom, dateTo, onNotify, onSessionExpired]
+    [
+      debouncedSearch,
+      categoryFilter,
+      statusFilter,
+      creatorFilter,
+      dateFrom,
+      dateTo,
+      onNotify,
+      onSessionExpired,
+    ]
   );
 
   useEffect(() => {
@@ -119,13 +132,17 @@ export function RecordsDashboard({
   }, [fetchRecords]);
 
   const hasActiveFilters = useMemo(
-    () => Boolean(search.trim() || statusFilter || creatorFilter || dateFrom || dateTo),
-    [search, statusFilter, creatorFilter, dateFrom, dateTo]
+    () =>
+      Boolean(
+        search.trim() || categoryFilter || statusFilter || creatorFilter || dateFrom || dateTo
+      ),
+    [search, categoryFilter, statusFilter, creatorFilter, dateFrom, dateTo]
   );
 
   function clearFilters() {
     setSearch('');
     setDebouncedSearch('');
+    setCategoryFilter('');
     setStatusFilter('');
     setCreatorFilter('');
     setDateFrom('');
@@ -142,24 +159,14 @@ export function RecordsDashboard({
     setFormOpen(true);
   }
 
-  async function handleFormSubmit(payload: {
-    title: string;
-    category: string;
-    description: string;
-    status?: RecordStatus;
-    reject_reason?: string | null;
-  }) {
+  async function handleFormSubmit(payload: RecordInputPayload) {
     setFormSubmitting(true);
     try {
       if (editingRecord) {
         await api.updateRecord(editingRecord.id, payload);
         onNotify('success', 'Đã cập nhật bản ghi thành công.');
       } else {
-        await api.createRecord({
-          title: payload.title,
-          category: payload.category,
-          description: payload.description,
-        });
+        await api.createRecord(payload);
         onNotify('success', 'Đã tạo mới bản ghi (trạng thái Pending).');
       }
       setFormOpen(false);
@@ -286,12 +293,12 @@ export function RecordsDashboard({
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h1 className="text-xl font-bold tracking-tight text-slate-900 sm:text-2xl dark:text-white">
-            Danh sách dữ liệu nội bộ
+            Duyệt Doc / Clip / SS
           </h1>
           <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
             {isReviewer
-              ? 'Theo dõi, lọc và duyệt nhanh các mục dữ liệu từ toàn bộ thành viên team SS-02.'
-              : 'Tạo mới dữ liệu và theo dõi trạng thái duyệt. Bạn chỉ có thể sửa/xóa bản ghi của mình khi đang Pending.'}
+              ? 'Theo dõi, lọc và duyệt nhanh Document, Video Clip và Solving Skill từ toàn bộ thành viên team SS-02.'
+              : 'Gửi duyệt Document, Video Clip, Solving Skill và theo dõi trạng thái. Bạn chỉ có thể sửa/xóa mục của mình khi đang Pending.'}
           </p>
         </div>
 
@@ -357,19 +364,36 @@ export function RecordsDashboard({
       <div className="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-xs dark:border-slate-800 dark:bg-slate-900">
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-12">
           {/* Search */}
-          <div className="relative lg:col-span-4">
+          <div className="relative sm:col-span-2 lg:col-span-3">
             <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400 dark:text-slate-500" />
             <input
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Tìm tiêu đề, phân loại, người tạo..."
+              placeholder="Tìm vấn đề, ID, dịch vụ, người tạo..."
               className="w-full rounded-xl border border-slate-200 bg-slate-50/70 py-2.5 pl-10 pr-3.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:bg-white focus:ring-2 focus:ring-indigo-500/20 focus:outline-none dark:border-slate-700 dark:bg-slate-800/80 dark:text-slate-100 dark:placeholder:text-slate-500 dark:focus:bg-slate-800"
             />
           </div>
 
+          {/* Type filter (Doc / Clip / SS) */}
+          <div className="lg:col-span-2">
+            <select
+              aria-label="Lọc theo loại duyệt"
+              value={categoryFilter}
+              onChange={(e) => setCategoryFilter(e.target.value)}
+              className="w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2.5 text-sm text-slate-800 focus:border-indigo-500 focus:bg-white focus:ring-2 focus:ring-indigo-500/20 focus:outline-none dark:border-slate-700 dark:bg-slate-800/80 dark:text-slate-100 dark:focus:bg-slate-800"
+            >
+              <option value="">Tất cả loại</option>
+              {RECORD_CATEGORIES.map((c) => (
+                <option key={c} value={c}>
+                  {c}
+                </option>
+              ))}
+            </select>
+          </div>
+
           {/* Employee filter */}
-          <div className="lg:col-span-3">
+          <div className="lg:col-span-2">
             <select
               aria-label="Lọc theo tên nhân viên"
               value={creatorFilter}
@@ -403,7 +427,7 @@ export function RecordsDashboard({
           </div>
 
           {/* Date range */}
-          <div className="grid grid-cols-2 gap-2 sm:col-span-2 lg:col-span-3">
+          <div className="grid grid-cols-2 gap-2 sm:col-span-1 lg:col-span-3">
             <input
               type="date"
               aria-label="Từ ngày"
@@ -481,13 +505,13 @@ export function RecordsDashboard({
         </div>
       ) : (
         <>
-          {/* Desktop Table */}
-          <div className="hidden overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-xs md:block dark:border-slate-800 dark:bg-slate-900">
+          {/* Desktop Table (xl+ so columns & action buttons never squish or clip) */}
+          <div className="hidden overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-xs xl:block dark:border-slate-800 dark:bg-slate-900">
             <div className="overflow-x-auto">
               <table className="min-w-full divide-y divide-slate-200 dark:divide-slate-800">
                 <thead className="bg-slate-50/80 dark:bg-slate-800/60">
                   <tr>
-                    <th className="px-5 py-3.5 text-left text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                    <th className="min-w-[280px] px-5 py-3.5 text-left text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                       Nội dung / Phân loại
                     </th>
                     <th className="px-4 py-3.5 text-left text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
@@ -525,10 +549,47 @@ export function RecordsDashboard({
                                 {rec.title}
                               </button>
                             </div>
-                            <div className="flex flex-wrap items-center gap-2">
-                              <span className="inline-flex items-center rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span className="inline-flex items-center rounded-md bg-indigo-50 px-2 py-0.5 text-[11px] font-semibold text-indigo-700 dark:bg-indigo-950/70 dark:text-indigo-300">
                                 {rec.category}
                               </span>
+                              {rec.case_id && (
+                                <span className="inline-flex items-center rounded-md bg-slate-100 px-2 py-0.5 font-mono text-[11px] font-semibold text-slate-700 dark:bg-slate-800 dark:text-slate-300">
+                                  #{rec.case_id}
+                                </span>
+                              )}
+                              {rec.service && (
+                                <span className="inline-flex items-center rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+                                  {rec.service}
+                                </span>
+                              )}
+                              {rec.is_solved && (
+                                <span className="inline-flex items-center gap-0.5 rounded-md bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700 dark:bg-emerald-950/70 dark:text-emerald-300">
+                                  <Check className="h-3 w-3" />
+                                  Solved
+                                </span>
+                              )}
+                              {rec.images && rec.images.length > 0 && (
+                                <span className="inline-flex items-center gap-1 rounded-md bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-700 dark:bg-amber-950/60 dark:text-amber-300">
+                                  <ImageIcon className="h-3 w-3" />
+                                  {rec.images.length}
+                                </span>
+                              )}
+                              {rec.ticket_url && (
+                                <a
+                                  href={
+                                    /^https?:\/\//i.test(rec.ticket_url)
+                                      ? rec.ticket_url
+                                      : `https://${rec.ticket_url}`
+                                  }
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="inline-flex items-center gap-0.5 rounded-md bg-sky-50 px-2 py-0.5 text-[11px] font-semibold text-sky-700 hover:underline dark:bg-sky-950/60 dark:text-sky-300"
+                                >
+                                  Ticket
+                                  <ExternalLink className="h-3 w-3" />
+                                </a>
+                              )}
                             </div>
                             {rec.description && (
                               <p className="line-clamp-2 text-xs leading-relaxed text-slate-500 dark:text-slate-400">
@@ -653,8 +714,8 @@ export function RecordsDashboard({
             </div>
           </div>
 
-          {/* Mobile Card Layout */}
-          <div className="space-y-3 md:hidden">
+          {/* Mobile, Tablet & Half-Screen Card Layout (< xl) */}
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:hidden">
             {records.map((rec) => {
               const canModify = canEditOrDeleteRecord(user, rec);
               const isBusy = reviewingId === rec.id;
@@ -664,10 +725,28 @@ export function RecordsDashboard({
                   key={rec.id}
                   className="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-xs dark:border-slate-800 dark:bg-slate-900"
                 >
-                  <div className="flex items-start justify-between gap-3">
-                    <span className="inline-flex items-center rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600 dark:bg-slate-800 dark:text-slate-300">
-                      {rec.category}
-                    </span>
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="inline-flex items-center rounded-md bg-indigo-50 px-2 py-0.5 text-[11px] font-semibold text-indigo-700 dark:bg-indigo-950/70 dark:text-indigo-300">
+                        {rec.category}
+                      </span>
+                      {rec.case_id && (
+                        <span className="inline-flex items-center rounded-md bg-slate-100 px-2 py-0.5 font-mono text-[11px] font-semibold text-slate-700 dark:bg-slate-800 dark:text-slate-300">
+                          #{rec.case_id}
+                        </span>
+                      )}
+                      {rec.service && (
+                        <span className="inline-flex items-center rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+                          {rec.service}
+                        </span>
+                      )}
+                      {rec.images && rec.images.length > 0 && (
+                        <span className="inline-flex items-center gap-1 rounded-md bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-700 dark:bg-amber-950/60 dark:text-amber-300">
+                          <ImageIcon className="h-3 w-3" />
+                          {rec.images.length}
+                        </span>
+                      )}
+                    </div>
                     <StatusBadge status={rec.status} />
                   </div>
 

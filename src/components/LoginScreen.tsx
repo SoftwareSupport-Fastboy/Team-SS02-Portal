@@ -95,7 +95,7 @@ export function LoginScreen({
           </span>
 
           <h1 className="mt-3 text-2xl font-bold tracking-tight text-slate-900 dark:text-white">
-            Quản lý & Duyệt Dữ liệu
+            Hỗ Trợ Team SS-02
           </h1>
           <p className="mt-2 text-sm leading-relaxed text-slate-500 dark:text-slate-400">
             Đăng nhập bằng tài khoản Google công ty để truy cập không gian làm việc nội bộ của team

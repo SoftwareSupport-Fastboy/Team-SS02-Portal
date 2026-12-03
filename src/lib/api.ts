@@ -118,6 +118,21 @@ export interface RecordsResponse {
   creators: Array<{ name: string; email: string }>;
 }
 
+export interface RecordInputPayload {
+  title: string;
+  category: string;
+  description: string;
+  criteria?: string;
+  case_id?: string;
+  ss_score?: string;
+  service?: string;
+  ticket_url?: string;
+  is_solved?: boolean;
+  images?: string[];
+  status?: RecordStatus;
+  reject_reason?: string | null;
+}
+
 export const api = {
   isBackendConfigured(): boolean {
     return Boolean(APPS_SCRIPT_URL);
@@ -172,24 +187,11 @@ export const api = {
     });
   },
 
-  createRecord(payload: {
-    title: string;
-    category: string;
-    description: string;
-  }): Promise<{ record: DataRecord }> {
-    return callAppsScript<{ record: DataRecord }>('createRecord', payload);
+  createRecord(payload: RecordInputPayload): Promise<{ record: DataRecord }> {
+    return callAppsScript<{ record: DataRecord }>('createRecord', { ...payload });
   },
 
-  updateRecord(
-    id: string,
-    payload: {
-      title: string;
-      category: string;
-      description: string;
-      status?: RecordStatus;
-      reject_reason?: string | null;
-    }
-  ): Promise<{ record: DataRecord }> {
+  updateRecord(id: string, payload: RecordInputPayload): Promise<{ record: DataRecord }> {
     return callAppsScript<{ record: DataRecord }>('updateRecord', { id, ...payload });
   },
 

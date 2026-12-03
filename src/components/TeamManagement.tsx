@@ -141,14 +141,23 @@ export function TeamManagement({
     }
   }
 
+  const isCurrentUserAdmin = currentUser.role === 'Admin';
+  const selectableRoles = isCurrentUserAdmin
+    ? USER_ROLES
+    : USER_ROLES.filter((r) => r !== 'Admin');
+
   const adminCount = users.filter((u) => u.role === 'Admin').length;
   const leaderCount = users.filter((u) => u.role === 'Leader').length;
   const userCount = users.filter((u) => u.role === 'User').length;
 
-  const filteredUsers = useMemo(
-    () => (roleFilter ? users.filter((u) => u.role === roleFilter) : users),
-    [users, roleFilter]
-  );
+  const filteredUsers = useMemo(() => {
+    const list = roleFilter ? users.filter((u) => u.role === roleFilter) : [...users];
+    return list.sort((a, b) => {
+      if (a.id === currentUser.id) return -1;
+      if (b.id === currentUser.id) return 1;
+      return 0;
+    });
+  }, [users, roleFilter, currentUser.id]);
 
   const roleCards: Array<{
     role: UserRole;
@@ -195,7 +204,7 @@ export function TeamManagement({
         <button
           type="button"
           onClick={openAddModal}
-          className="inline-flex items-center justify-center gap-2 rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm shadow-indigo-600/20 transition-all hover:bg-indigo-700"
+          className="inline-flex shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm shadow-indigo-600/20 transition-all hover:bg-indigo-700"
         >
           <UserPlus className="h-4 w-4" />
           <span>Thêm nhân viên</span>
@@ -272,8 +281,8 @@ export function TeamManagement({
         </div>
       ) : (
         <>
-          {/* Desktop Table */}
-          <div className="hidden overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-xs md:block dark:border-slate-800 dark:bg-slate-900">
+          {/* Desktop Table (lg+) */}
+          <div className="hidden overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-xs lg:block dark:border-slate-800 dark:bg-slate-900">
             <table className="min-w-full divide-y divide-slate-200 dark:divide-slate-800">
               <thead className="bg-slate-50/80 dark:bg-slate-800/60">
                 <tr>
@@ -297,6 +306,9 @@ export function TeamManagement({
               <tbody className="divide-y divide-slate-100 bg-white dark:divide-slate-800/80 dark:bg-slate-900">
                 {filteredUsers.map((u) => {
                   const isSelf = u.id === currentUser.id;
+                  const isProtectedAdmin = !isCurrentUserAdmin && u.role === 'Admin';
+                  const canEditTarget = !isProtectedAdmin;
+                  const canDeleteTarget = !isSelf && !isProtectedAdmin;
                   return (
                     <tr
                       key={u.id}
@@ -347,20 +359,27 @@ export function TeamManagement({
                         <div className="inline-flex items-center gap-1">
                           <button
                             type="button"
+                            disabled={!canEditTarget}
                             onClick={() => openEditModal(u)}
-                            title="Chỉnh sửa"
-                            className="rounded-lg p-1.5 text-slate-400 hover:bg-indigo-50 hover:text-indigo-600 dark:hover:bg-indigo-950/70 dark:hover:text-indigo-400"
+                            title={
+                              isProtectedAdmin
+                                ? 'Leader không có quyền chỉnh sửa tài khoản Admin'
+                                : 'Chỉnh sửa'
+                            }
+                            className="rounded-lg p-1.5 text-slate-400 hover:bg-indigo-50 hover:text-indigo-600 disabled:cursor-not-allowed disabled:opacity-30 dark:hover:bg-indigo-950/70 dark:hover:text-indigo-400"
                           >
                             <Pencil className="h-4 w-4" />
                           </button>
                           <button
                             type="button"
-                            disabled={isSelf}
+                            disabled={!canDeleteTarget}
                             onClick={() => setDeletingUser(u)}
                             title={
                               isSelf
                                 ? 'Không thể tự xóa tài khoản đang đăng nhập'
-                                : 'Xóa khỏi danh sách truy cập'
+                                : isProtectedAdmin
+                                  ? 'Leader không có quyền xóa tài khoản Admin'
+                                  : 'Xóa khỏi danh sách truy cập'
                             }
                             className="rounded-lg p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600 disabled:cursor-not-allowed disabled:opacity-30 dark:hover:bg-rose-950/70 dark:hover:text-rose-400"
                           >
@@ -375,10 +394,13 @@ export function TeamManagement({
             </table>
           </div>
 
-          {/* Mobile Cards */}
-          <div className="space-y-3 md:hidden">
+          {/* Mobile & Tablet Cards (< lg) */}
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:hidden">
             {filteredUsers.map((u) => {
               const isSelf = u.id === currentUser.id;
+              const isProtectedAdmin = !isCurrentUserAdmin && u.role === 'Admin';
+              const canEditTarget = !isProtectedAdmin;
+              const canDeleteTarget = !isSelf && !isProtectedAdmin;
               return (
                 <div
                   key={u.id}
@@ -425,17 +447,18 @@ export function TeamManagement({
                     <div className="flex items-center gap-2">
                       <button
                         type="button"
+                        disabled={!canEditTarget}
                         onClick={() => openEditModal(u)}
-                        className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-indigo-600 dark:border-slate-700 dark:bg-slate-800 dark:text-indigo-400"
+                        className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-indigo-600 disabled:cursor-not-allowed disabled:opacity-40 dark:border-slate-700 dark:bg-slate-800 dark:text-indigo-400"
                       >
                         <Pencil className="h-3.5 w-3.5" />
                         Sửa
                       </button>
                       <button
                         type="button"
-                        disabled={isSelf}
+                        disabled={!canDeleteTarget}
                         onClick={() => setDeletingUser(u)}
-                        className="inline-flex items-center gap-1 rounded-xl border border-rose-200 bg-white px-3 py-1.5 text-xs font-medium text-rose-600 disabled:opacity-40 dark:border-rose-900/60 dark:bg-slate-800 dark:text-rose-400"
+                        className="inline-flex items-center gap-1 rounded-xl border border-rose-200 bg-white px-3 py-1.5 text-xs font-medium text-rose-600 disabled:cursor-not-allowed disabled:opacity-40 dark:border-rose-900/60 dark:bg-slate-800 dark:text-rose-400"
                       >
                         <Trash2 className="h-3.5 w-3.5" />
                         Xóa
@@ -533,7 +556,7 @@ export function TeamManagement({
                     onChange={(e) => setRole(e.target.value as UserRole)}
                     className="block w-full rounded-xl border border-slate-300 bg-white py-2.5 pl-10 pr-3.5 text-sm text-slate-900 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
                   >
-                    {USER_ROLES.map((r) => (
+                    {selectableRoles.map((r) => (
                       <option key={r} value={r}>
                         {getRoleLabel(r)}
                       </option>

@@ -1,27 +1,67 @@
-import { useEffect, useState, type FormEvent } from 'react';
-import { X } from 'lucide-react';
+import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
 import {
+  X,
+  Trophy,
+  FileText,
+  Video,
+  ClipboardPaste,
+  ImagePlus,
+  Trash2,
+  Save,
+  Check,
+} from 'lucide-react';
+import {
+  CRITERIA_OPTIONS,
   RECORD_CATEGORIES,
   RECORD_STATUSES,
+  SERVICE_OPTIONS,
+  SS_SCORE_OPTIONS,
   isManagerOrAdmin,
   type DataRecord,
   type RecordStatus,
   type User,
 } from '../../shared/types';
+import type { RecordInputPayload } from '../lib/api';
 
 interface RecordFormModalProps {
   open: boolean;
   user: User;
   record: DataRecord | null;
   submitting: boolean;
-  onSubmit: (payload: {
-    title: string;
-    category: string;
-    description: string;
-    status?: RecordStatus;
-    reject_reason?: string | null;
-  }) => Promise<void>;
+  onSubmit: (payload: RecordInputPayload) => Promise<void>;
   onClose: () => void;
+}
+
+const MAX_IMAGES = 8;
+
+async function compressImageFile(file: File | Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error('Không thể đọc file ảnh.'));
+    reader.onload = () => {
+      const img = new Image();
+      img.onerror = () => reject(new Error('File ảnh không hợp lệ.'));
+      img.onload = () => {
+        const maxWidth = 1280;
+        const scale = img.width > maxWidth ? maxWidth / img.width : 1;
+        const width = Math.round(img.width * scale);
+        const height = Math.round(img.height * scale);
+
+        const canvas = document.createElement('canvas');
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          resolve(String(reader.result));
+          return;
+        }
+        ctx.drawImage(img, 0, 0, width, height);
+        resolve(canvas.toDataURL('image/jpeg', 0.8));
+      };
+      img.src = String(reader.result);
+    };
+    reader.readAsDataURL(file);
+  });
 }
 
 export function RecordFormModal({
@@ -34,42 +74,137 @@ export function RecordFormModal({
 }: RecordFormModalProps) {
   const isEditing = Boolean(record);
   const canEditStatus = isEditing && isManagerOrAdmin(user.role);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
-  const [title, setTitle] = useState('');
-  const [category, setCategory] = useState(RECORD_CATEGORIES[0]);
-  const [description, setDescription] = useState('');
+  const [category, setCategory] = useState<string>('Solving Skill');
+  const [criteria, setCriteria] = useState<string>(CRITERIA_OPTIONS[0]);
+  const [caseId, setCaseId] = useState<string>('');
+  const [ssScore, setSsScore] = useState<string>(SS_SCORE_OPTIONS[0]);
+  const [service, setService] = useState<string>(SERVICE_OPTIONS[0]);
+  const [title, setTitle] = useState<string>('');
+  const [ticketUrl, setTicketUrl] = useState<string>('');
+  const [description, setDescription] = useState<string>('');
+  const [isSolved, setIsSolved] = useState<boolean>(false);
+  const [images, setImages] = useState<string[]>([]);
+
   const [status, setStatus] = useState<RecordStatus>('Pending');
-  const [rejectReason, setRejectReason] = useState('');
+  const [rejectReason, setRejectReason] = useState<string>('');
   const [error, setError] = useState<string | null>(null);
+  const [processingImage, setProcessingImage] = useState(false);
 
   useEffect(() => {
     if (!open) return;
     if (record) {
-      setTitle(record.title);
-      setCategory(record.category || RECORD_CATEGORIES[0]);
+      setCategory(record.category || 'Solving Skill');
+      setCriteria(record.criteria || CRITERIA_OPTIONS[0]);
+      setCaseId(record.case_id || '');
+      setSsScore(record.ss_score || SS_SCORE_OPTIONS[0]);
+      setService(record.service || SERVICE_OPTIONS[0]);
+      setTitle(record.title || '');
+      setTicketUrl(record.ticket_url || '');
       setDescription(record.description || '');
+      setIsSolved(Boolean(record.is_solved));
+      setImages(Array.isArray(record.images) ? record.images : []);
       setStatus(record.status);
       setRejectReason(record.reject_reason || '');
     } else {
+      setCategory('Solving Skill');
+      setCriteria('Support Case');
+      setCaseId('');
+      setSsScore(SS_SCORE_OPTIONS[0]);
+      setService(SERVICE_OPTIONS[0]);
       setTitle('');
-      setCategory(RECORD_CATEGORIES[0]);
+      setTicketUrl('');
       setDescription('');
+      setIsSolved(false);
+      setImages([]);
       setStatus('Pending');
       setRejectReason('');
     }
     setError(null);
   }, [open, record]);
 
+  async function addImageFiles(files: Array<File | Blob>) {
+    if (files.length === 0) return;
+    setProcessingImage(true);
+    setError(null);
+    try {
+      const remaining = Math.max(0, MAX_IMAGES - images.length);
+      if (remaining === 0) {
+        setError(`Chỉ được đính kèm tối đa ${MAX_IMAGES} ảnh.`);
+        return;
+      }
+      const selected = files.slice(0, remaining);
+      const compressed = await Promise.all(selected.map((f) => compressImageFile(f)));
+      setImages((prev) => [...prev, ...compressed].slice(0, MAX_IMAGES));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Không thể xử lý ảnh.');
+    } finally {
+      setProcessingImage(false);
+    }
+  }
+
+  // Global Ctrl+V paste handler while modal is open
+  useEffect(() => {
+    if (!open) return;
+    function handlePaste(e: ClipboardEvent) {
+      const items = e.clipboardData?.items;
+      if (!items) return;
+      const imageBlobs: Blob[] = [];
+      for (let i = 0; i < items.length; i++) {
+        if (items[i].type.startsWith('image/')) {
+          const blob = items[i].getAsFile();
+          if (blob) imageBlobs.push(blob);
+        }
+      }
+      if (imageBlobs.length > 0) {
+        e.preventDefault();
+        addImageFiles(imageBlobs);
+      }
+    }
+    window.addEventListener('paste', handlePaste);
+    return () => window.removeEventListener('paste', handlePaste);
+  });
+
   if (!open) return null;
 
-  const categories = RECORD_CATEGORIES.includes(category)
-    ? RECORD_CATEGORIES
-    : [category, ...RECORD_CATEGORIES];
+  async function handlePasteField(setter: (val: string) => void) {
+    try {
+      const text = await navigator.clipboard.readText();
+      if (text) setter(text.trim());
+    } catch {
+      // Clipboard API may be blocked if permission not granted
+    }
+  }
+
+  function handleCategorySelect(nextCat: string) {
+    setCategory(nextCat);
+    if (!isEditing) {
+      if (nextCat === 'Document') {
+        setCriteria('Document');
+        setSsScore('Không tính (N/A)');
+      } else if (nextCat === 'Video Clip') {
+        setCriteria('Video Clip');
+        setSsScore('Không tính (N/A)');
+      } else {
+        setCriteria('Support Case');
+        setSsScore(SS_SCORE_OPTIONS[0]);
+      }
+    }
+  }
+
+  function handleFileChange(e: ChangeEvent<HTMLInputElement>) {
+    const fileList = e.target.files;
+    if (fileList && fileList.length > 0) {
+      addImageFiles(Array.from(fileList));
+    }
+    e.target.value = '';
+  }
 
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
     if (!title.trim()) {
-      setError('Vui lòng nhập tiêu đề / nội dung công việc.');
+      setError('Vui lòng nhập Vấn đề / Nội dung.');
       return;
     }
     setError(null);
@@ -79,6 +214,13 @@ export function RecordFormModal({
         title: title.trim(),
         category,
         description: description.trim(),
+        criteria,
+        case_id: caseId.trim(),
+        ss_score: ssScore,
+        service,
+        ticket_url: ticketUrl.trim(),
+        is_solved: isSolved,
+        images,
         ...(canEditStatus
           ? {
               status,
@@ -91,19 +233,51 @@ export function RecordFormModal({
     }
   }
 
+  const criteriaList = CRITERIA_OPTIONS.includes(criteria)
+    ? CRITERIA_OPTIONS
+    : [criteria, ...CRITERIA_OPTIONS];
+  const scoreList = SS_SCORE_OPTIONS.includes(ssScore)
+    ? SS_SCORE_OPTIONS
+    : [ssScore, ...SS_SCORE_OPTIONS];
+  const serviceList = SERVICE_OPTIONS.includes(service)
+    ? SERVICE_OPTIONS
+    : [service, ...SERVICE_OPTIONS];
+
+  const headingLabel =
+    category === 'Solving Skill'
+      ? 'Solving Skill (SS)'
+      : category === 'Document'
+        ? 'Document'
+        : 'Video Clip';
+
+  const inputClass =
+    'block w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 focus:outline-none dark:border-slate-700 dark:bg-slate-800/90 dark:text-slate-100 dark:placeholder:text-slate-500';
+
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-xs">
-      <div className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl border border-slate-200 bg-white shadow-xl dark:border-slate-800 dark:bg-slate-900">
-        <div className="flex items-center justify-between border-b border-slate-100 px-6 py-4 dark:border-slate-800">
-          <div>
-            <h2 className="text-lg font-semibold text-slate-900 dark:text-white">
-              {isEditing ? 'Chỉnh sửa dữ liệu' : 'Tạo mới dữ liệu'}
-            </h2>
-            <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-              {isEditing
-                ? `Người tạo: ${record?.created_by_name}`
-                : `Tự động gắn người tạo: ${user.name} • Trạng thái mặc định: Pending`}
-            </p>
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/65 p-3 backdrop-blur-xs sm:p-4">
+      <div className="max-h-[92vh] w-full max-w-2xl overflow-y-auto rounded-2xl border border-slate-200 bg-white shadow-2xl dark:border-slate-800 dark:bg-slate-900">
+        {/* Header */}
+        <div className="sticky top-0 z-10 flex items-center justify-between border-b border-slate-100 bg-white/95 px-5 py-4 backdrop-blur-sm sm:px-6 dark:border-slate-800 dark:bg-slate-900/95">
+          <div className="flex items-center gap-2.5">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-amber-50 text-amber-600 dark:bg-amber-950/70 dark:text-amber-400">
+              {category === 'Document' ? (
+                <FileText className="h-5 w-5" />
+              ) : category === 'Video Clip' ? (
+                <Video className="h-5 w-5" />
+              ) : (
+                <Trophy className="h-5 w-5" />
+              )}
+            </div>
+            <div>
+              <h2 className="text-base font-bold text-slate-900 sm:text-lg dark:text-white">
+                {isEditing ? `Chỉnh sửa ${headingLabel}` : `Thêm ${headingLabel}`}
+              </h2>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                {isEditing
+                  ? `Người tạo: ${record?.created_by_name}`
+                  : `Người tạo: ${user.name} • Trạng thái mặc định: Pending`}
+              </p>
+            </div>
           </div>
           <button
             type="button"
@@ -115,69 +289,299 @@ export function RecordFormModal({
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} className="space-y-4 p-6">
+        <form onSubmit={handleSubmit} className="space-y-4 p-5 sm:p-6">
           {error && (
             <div className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs text-rose-700 dark:border-rose-900/60 dark:bg-rose-950/50 dark:text-rose-300">
               {error}
             </div>
           )}
 
+          {/* Type switcher: Solving Skill / Document / Video Clip */}
           <div>
-            <label
-              htmlFor="record-title"
-              className="block text-sm font-medium text-slate-700 dark:text-slate-300"
-            >
-              Tiêu đề / Nội dung công việc <span className="text-rose-500">*</span>
-            </label>
-            <input
-              id="record-title"
-              type="text"
-              required
-              maxLength={250}
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              placeholder="Ví dụ: Cập nhật báo cáo khách hàng tuần này..."
-              className="mt-1.5 block w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:placeholder:text-slate-500"
-            />
+            <span className="block text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+              Loại duyệt
+            </span>
+            <div className="mt-1.5 grid grid-cols-3 gap-2">
+              {RECORD_CATEGORIES.map((cat) => {
+                const active = category === cat;
+                return (
+                  <button
+                    key={cat}
+                    type="button"
+                    onClick={() => handleCategorySelect(cat)}
+                    className={`flex items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold transition-all sm:text-sm ${
+                      active
+                        ? 'border-indigo-500 bg-indigo-50 text-indigo-700 ring-1 ring-indigo-500/30 dark:border-indigo-500 dark:bg-indigo-950/70 dark:text-indigo-300'
+                        : 'border-slate-200 bg-slate-50/70 text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800/60 dark:text-slate-300 dark:hover:bg-slate-800'
+                    }`}
+                  >
+                    {cat === 'Document' ? (
+                      <FileText className="h-4 w-4 shrink-0" />
+                    ) : cat === 'Video Clip' ? (
+                      <Video className="h-4 w-4 shrink-0" />
+                    ) : (
+                      <Trophy className="h-4 w-4 shrink-0" />
+                    )}
+                    <span className="truncate">{cat}</span>
+                  </button>
+                );
+              })}
+            </div>
           </div>
 
+          {/* Row 1: Tiêu chí | ID | Tính Solving Skill */}
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+            <div>
+              <label
+                htmlFor="rec-criteria"
+                className="block text-xs font-semibold text-slate-700 dark:text-slate-300"
+              >
+                Tiêu chí
+              </label>
+              <select
+                id="rec-criteria"
+                value={criteria}
+                onChange={(e) => setCriteria(e.target.value)}
+                className={`mt-1.5 ${inputClass}`}
+              >
+                {criteriaList.map((opt) => (
+                  <option key={opt} value={opt}>
+                    {opt}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label
+                htmlFor="rec-case-id"
+                className="block text-xs font-semibold text-slate-700 dark:text-slate-300"
+              >
+                ID
+              </label>
+              <div className="relative mt-1.5">
+                <input
+                  id="rec-case-id"
+                  type="text"
+                  value={caseId}
+                  onChange={(e) => setCaseId(e.target.value)}
+                  placeholder="VD: 13352"
+                  className={`${inputClass} pr-9`}
+                />
+                <button
+                  type="button"
+                  onClick={() => handlePasteField(setCaseId)}
+                  title="Dán từ clipboard"
+                  className="absolute right-2 top-1/2 -translate-y-1/2 rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-indigo-600 dark:hover:bg-slate-700 dark:hover:text-indigo-400"
+                >
+                  <ClipboardPaste className="h-4 w-4" />
+                </button>
+              </div>
+            </div>
+
+            <div>
+              <label
+                htmlFor="rec-score"
+                className="block text-xs font-semibold text-slate-700 dark:text-slate-300"
+              >
+                Tính Solving Skill
+              </label>
+              <select
+                id="rec-score"
+                value={ssScore}
+                onChange={(e) => setSsScore(e.target.value)}
+                className={`mt-1.5 ${inputClass}`}
+              >
+                {scoreList.map((opt) => (
+                  <option key={opt} value={opt}>
+                    {opt}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          {/* Row 2: Dịch vụ */}
           <div>
             <label
-              htmlFor="record-category"
-              className="block text-sm font-medium text-slate-700 dark:text-slate-300"
+              htmlFor="rec-service"
+              className="block text-xs font-semibold text-slate-700 dark:text-slate-300"
             >
-              Phân loại <span className="text-rose-500">*</span>
+              Dịch vụ
             </label>
             <select
-              id="record-category"
-              value={category}
-              onChange={(e) => setCategory(e.target.value)}
-              className="mt-1.5 block w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+              id="rec-service"
+              value={service}
+              onChange={(e) => setService(e.target.value)}
+              className={`mt-1.5 ${inputClass}`}
             >
-              {categories.map((cat) => (
-                <option key={cat} value={cat}>
-                  {cat}
+              {serviceList.map((opt) => (
+                <option key={opt} value={opt}>
+                  {opt}
                 </option>
               ))}
             </select>
           </div>
 
+          {/* Row 3: Vấn đề */}
           <div>
             <label
-              htmlFor="record-description"
-              className="block text-sm font-medium text-slate-700 dark:text-slate-300"
+              htmlFor="record-title"
+              className="block text-xs font-semibold text-slate-700 dark:text-slate-300"
             >
-              Chi tiết / Ghi chú
+              Vấn đề <span className="text-rose-500">*</span>
             </label>
+            <div className="relative mt-1.5">
+              <input
+                id="record-title"
+                type="text"
+                required
+                maxLength={250}
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+                placeholder="VD: Kết nối POS và Clover..."
+                className={`${inputClass} pr-9`}
+              />
+              <button
+                type="button"
+                onClick={() => handlePasteField(setTitle)}
+                title="Dán từ clipboard"
+                className="absolute right-2 top-1/2 -translate-y-1/2 rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-indigo-600 dark:hover:bg-slate-700 dark:hover:text-indigo-400"
+              >
+                <ClipboardPaste className="h-4 w-4" />
+              </button>
+            </div>
+          </div>
+
+          {/* Row 4: Ticket tài liệu */}
+          <div>
+            <label
+              htmlFor="rec-ticket-url"
+              className="block text-xs font-semibold text-slate-700 dark:text-slate-300"
+            >
+              Ticket tài liệu / Link Doc / Video Clip
+            </label>
+            <div className="relative mt-1.5">
+              <input
+                id="rec-ticket-url"
+                type="text"
+                value={ticketUrl}
+                onChange={(e) => setTicketUrl(e.target.value)}
+                placeholder="https://crm.fastboy.dev/tickets/detail/1553641"
+                className={`${inputClass} pr-9`}
+              />
+              <button
+                type="button"
+                onClick={() => handlePasteField(setTicketUrl)}
+                title="Dán link từ clipboard"
+                className="absolute right-2 top-1/2 -translate-y-1/2 rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-indigo-600 dark:hover:bg-slate-700 dark:hover:text-indigo-400"
+              >
+                <ClipboardPaste className="h-4 w-4" />
+              </button>
+            </div>
+          </div>
+
+          {/* Row 5: Leader phản hồi + Đã Solve Ticket */}
+          <div>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <label
+                htmlFor="record-description"
+                className="block text-xs font-semibold text-slate-700 dark:text-slate-300"
+              >
+                Leader phản hồi / Ghi chú (chữ hoặc dán ảnh chụp Chat)
+              </label>
+
+              <label className="inline-flex cursor-pointer items-center gap-2 text-xs font-semibold text-slate-700 dark:text-slate-200">
+                <input
+                  type="checkbox"
+                  checked={isSolved}
+                  onChange={(e) => setIsSolved(e.target.checked)}
+                  className="h-4 w-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 dark:border-slate-600 dark:bg-slate-800"
+                />
+                <span className="inline-flex items-center gap-1">
+                  <Check className="h-3.5 w-3.5 text-emerald-500" />
+                  Đã Solve Ticket
+                </span>
+              </label>
+            </div>
             <textarea
               id="record-description"
-              rows={4}
+              rows={3}
               maxLength={5000}
               value={description}
               onChange={(e) => setDescription(e.target.value)}
-              placeholder="Nhập thông tin chi tiết, link tài liệu hoặc ghi chú bổ sung..."
-              className="mt-1.5 block w-full resize-y rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:placeholder:text-slate-500"
+              placeholder="Ghi chú phản hồi của Leader (hoặc bấm Ctrl + V để dán trực tiếp ảnh chụp tin nhắn duyệt)..."
+              className={`mt-1.5 resize-y ${inputClass}`}
             />
+          </div>
+
+          {/* Row 6: Ảnh minh chứng / Leader phản hồi */}
+          <div>
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <span className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+                  Ảnh Leader phản hồi / Minh chứng
+                </span>
+                <span className="rounded-full bg-indigo-50 px-2 py-0.5 text-[11px] font-semibold text-indigo-700 dark:bg-indigo-950/80 dark:text-indigo-300">
+                  {images.length} ảnh
+                </span>
+              </div>
+
+              <button
+                type="button"
+                disabled={processingImage || images.length >= MAX_IMAGES}
+                onClick={() => fileInputRef.current?.click()}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+              >
+                <ImagePlus className="h-3.5 w-3.5 text-indigo-500" />
+                <span>Chọn ảnh</span>
+              </button>
+              <input
+                ref={fileInputRef}
+                type="file"
+                accept="image/*"
+                multiple
+                onChange={handleFileChange}
+                className="hidden"
+              />
+            </div>
+
+            <div className="mt-2 rounded-xl border border-dashed border-slate-300 bg-slate-50/70 p-3 text-center text-xs text-slate-500 dark:border-slate-700 dark:bg-slate-800/40 dark:text-slate-400">
+              {processingImage ? (
+                <span>Đang nén ảnh...</span>
+              ) : (
+                <span>
+                  Nhấn <strong className="text-slate-700 dark:text-slate-200">Ctrl + V</strong> để
+                  dán trực tiếp ảnh chụp màn hình duyệt (tự động lưu lên Google Drive để cả team
+                  cùng xem).
+                </span>
+              )}
+            </div>
+
+            {images.length > 0 && (
+              <div className="mt-3 grid grid-cols-3 gap-2.5 sm:grid-cols-4">
+                {images.map((src, idx) => (
+                  <div
+                    key={`${idx}-${src.slice(0, 32)}`}
+                    className="group relative aspect-video overflow-hidden rounded-xl border border-slate-200 bg-slate-100 dark:border-slate-700 dark:bg-slate-800"
+                  >
+                    <img
+                      src={src}
+                      alt={`Ảnh đính kèm ${idx + 1}`}
+                      className="h-full w-full object-cover"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setImages((prev) => prev.filter((_, i) => i !== idx))}
+                      title="Xóa ảnh"
+                      className="absolute right-1.5 top-1.5 flex h-6 w-6 items-center justify-center rounded-full bg-slate-900/75 text-white opacity-90 hover:bg-rose-600"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
 
           {canEditStatus && (
@@ -193,7 +597,7 @@ export function RecordFormModal({
                   id="record-status"
                   value={status}
                   onChange={(e) => setStatus(e.target.value as RecordStatus)}
-                  className="mt-1.5 block w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                  className={`mt-1.5 ${inputClass}`}
                 >
                   {RECORD_STATUSES.map((s) => (
                     <option key={s} value={s}>
@@ -218,28 +622,36 @@ export function RecordFormModal({
                     value={rejectReason}
                     onChange={(e) => setRejectReason(e.target.value)}
                     placeholder="Nhập lý do từ chối ngắn gọn..."
-                    className="mt-1 block w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-rose-500 focus:ring-2 focus:ring-rose-500/20 focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:placeholder:text-slate-500"
+                    className={`mt-1 ${inputClass}`}
                   />
                 </div>
               )}
             </div>
           )}
 
-          <div className="flex items-center justify-end gap-2.5 border-t border-slate-100 pt-4 dark:border-slate-800">
+          {/* Footer Buttons */}
+          <div className="flex items-center gap-3 border-t border-slate-100 pt-4 dark:border-slate-800">
             <button
               type="button"
               onClick={onClose}
               disabled={submitting}
-              className="rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+              className="rounded-xl border border-slate-200 bg-white px-5 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
             >
-              Hủy
+              Huỷ
             </button>
             <button
               type="submit"
-              disabled={submitting}
-              className="rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white shadow-xs transition-colors hover:bg-indigo-700 disabled:opacity-50"
+              disabled={submitting || processingImage}
+              className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-indigo-700 disabled:opacity-50"
             >
-              {submitting ? 'Đang lưu...' : isEditing ? 'Lưu thay đổi' : 'Tạo bản ghi'}
+              <Save className="h-4 w-4" />
+              <span>
+                {submitting
+                  ? 'Đang lưu...'
+                  : isEditing
+                    ? 'Lưu thay đổi'
+                    : `Lưu ${headingLabel}`}
+              </span>
             </button>
           </div>
         </form>

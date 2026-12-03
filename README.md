@@ -1,4 +1,4 @@
-# SS-02 Portal — Quản lý & Duyệt Dữ liệu Nội bộ (Google Sheets + GitHub Pages)
+# SS-02 Portal — Hỗ Trợ Team SS-02 (Google Sheets + GitHub Pages)
 
 Ứng dụng web nội bộ cho **Team SS-02**, chạy hoàn toàn miễn phí với:
 - **Frontend:** React 19 + TypeScript + Tailwind CSS v4, publish trên **GitHub Pages** (`https://softwaresupport-fastboy.github.io/Team-SS02-Portal/`).
