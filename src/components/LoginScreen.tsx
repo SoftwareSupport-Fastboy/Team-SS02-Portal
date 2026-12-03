@@ -123,10 +123,12 @@ export function LoginScreen({
           </div>
         )}
 
-        {/* Keep GIS container permanently mounted to avoid DOM conflicts when toggling loading state */}
+        {/* Keep GIS container permanently mounted to avoid DOM conflicts when toggling loading state.
+            Set colorScheme: 'light' on the wrapper so Chrome keeps Google's cross-origin iframe transparent in dark mode. */}
         <div className="mt-8 flex w-full flex-col items-center">
           <div
             ref={buttonContainerRef}
+            style={{ colorScheme: 'light' }}
             className={
               verifying
                 ? 'hidden'
