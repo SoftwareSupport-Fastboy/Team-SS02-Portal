@@ -12,7 +12,7 @@ import {
 interface RecordFormModalProps {
   open: boolean;
   user: User;
-  record: DataRecord | null; // null = create mode
+  record: DataRecord | null;
   submitting: boolean;
   onSubmit: (payload: {
     title: string;
@@ -92,14 +92,14 @@ export function RecordFormModal({
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-xs">
-      <div className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl border border-slate-200 bg-white shadow-xl">
-        <div className="flex items-center justify-between border-b border-slate-100 px-6 py-4">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-xs">
+      <div className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl border border-slate-200 bg-white shadow-xl dark:border-slate-800 dark:bg-slate-900">
+        <div className="flex items-center justify-between border-b border-slate-100 px-6 py-4 dark:border-slate-800">
           <div>
-            <h2 className="text-lg font-semibold text-slate-900">
+            <h2 className="text-lg font-semibold text-slate-900 dark:text-white">
               {isEditing ? 'Chỉnh sửa dữ liệu' : 'Tạo mới dữ liệu'}
             </h2>
-            <p className="mt-0.5 text-xs text-slate-500">
+            <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
               {isEditing
                 ? `Người tạo: ${record?.created_by_name}`
                 : `Tự động gắn người tạo: ${user.name} • Trạng thái mặc định: Pending`}
@@ -109,7 +109,7 @@ export function RecordFormModal({
             type="button"
             onClick={onClose}
             disabled={submitting}
-            className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
+            className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-600 dark:hover:bg-slate-800 dark:hover:text-slate-200"
           >
             <X className="h-5 w-5" />
           </button>
@@ -117,7 +117,7 @@ export function RecordFormModal({
 
         <form onSubmit={handleSubmit} className="space-y-4 p-6">
           {error && (
-            <div className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs text-rose-700">
+            <div className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs text-rose-700 dark:border-rose-900/60 dark:bg-rose-950/50 dark:text-rose-300">
               {error}
             </div>
           )}
@@ -125,7 +125,7 @@ export function RecordFormModal({
           <div>
             <label
               htmlFor="record-title"
-              className="block text-sm font-medium text-slate-700"
+              className="block text-sm font-medium text-slate-700 dark:text-slate-300"
             >
               Tiêu đề / Nội dung công việc <span className="text-rose-500">*</span>
             </label>
@@ -137,14 +137,14 @@ export function RecordFormModal({
               value={title}
               onChange={(e) => setTitle(e.target.value)}
               placeholder="Ví dụ: Cập nhật báo cáo khách hàng tuần này..."
-              className="mt-1.5 block w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 focus:outline-none"
+              className="mt-1.5 block w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:placeholder:text-slate-500"
             />
           </div>
 
           <div>
             <label
               htmlFor="record-category"
-              className="block text-sm font-medium text-slate-700"
+              className="block text-sm font-medium text-slate-700 dark:text-slate-300"
             >
               Phân loại <span className="text-rose-500">*</span>
             </label>
@@ -152,7 +152,7 @@ export function RecordFormModal({
               id="record-category"
               value={category}
               onChange={(e) => setCategory(e.target.value)}
-              className="mt-1.5 block w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 focus:outline-none"
+              className="mt-1.5 block w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
             >
               {categories.map((cat) => (
                 <option key={cat} value={cat}>
@@ -165,7 +165,7 @@ export function RecordFormModal({
           <div>
             <label
               htmlFor="record-description"
-              className="block text-sm font-medium text-slate-700"
+              className="block text-sm font-medium text-slate-700 dark:text-slate-300"
             >
               Chi tiết / Ghi chú
             </label>
@@ -176,16 +176,16 @@ export function RecordFormModal({
               value={description}
               onChange={(e) => setDescription(e.target.value)}
               placeholder="Nhập thông tin chi tiết, link tài liệu hoặc ghi chú bổ sung..."
-              className="mt-1.5 block w-full resize-y rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 focus:outline-none"
+              className="mt-1.5 block w-full resize-y rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:placeholder:text-slate-500"
             />
           </div>
 
           {canEditStatus && (
-            <div className="space-y-3 rounded-xl border border-slate-200 bg-slate-50/70 p-4">
+            <div className="space-y-3 rounded-xl border border-slate-200 bg-slate-50/70 p-4 dark:border-slate-700 dark:bg-slate-800/50">
               <div>
                 <label
                   htmlFor="record-status"
-                  className="block text-xs font-semibold uppercase tracking-wide text-slate-500"
+                  className="block text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400"
                 >
                   Trạng thái duyệt (Manager / Admin)
                 </label>
@@ -193,7 +193,7 @@ export function RecordFormModal({
                   id="record-status"
                   value={status}
                   onChange={(e) => setStatus(e.target.value as RecordStatus)}
-                  className="mt-1.5 block w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 focus:outline-none"
+                  className="mt-1.5 block w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
                 >
                   {RECORD_STATUSES.map((s) => (
                     <option key={s} value={s}>
@@ -207,7 +207,7 @@ export function RecordFormModal({
                 <div>
                   <label
                     htmlFor="record-reject-reason"
-                    className="block text-xs font-medium text-slate-700"
+                    className="block text-xs font-medium text-slate-700 dark:text-slate-300"
                   >
                     Lý do từ chối
                   </label>
@@ -218,19 +218,19 @@ export function RecordFormModal({
                     value={rejectReason}
                     onChange={(e) => setRejectReason(e.target.value)}
                     placeholder="Nhập lý do từ chối ngắn gọn..."
-                    className="mt-1 block w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-rose-500 focus:ring-2 focus:ring-rose-500/20 focus:outline-none"
+                    className="mt-1 block w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-rose-500 focus:ring-2 focus:ring-rose-500/20 focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:placeholder:text-slate-500"
                   />
                 </div>
               )}
             </div>
           )}
 
-          <div className="flex items-center justify-end gap-2.5 border-t border-slate-100 pt-4">
+          <div className="flex items-center justify-end gap-2.5 border-t border-slate-100 pt-4 dark:border-slate-800">
             <button
               type="button"
               onClick={onClose}
               disabled={submitting}
-              className="rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+              className="rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
             >
               Hủy
             </button>

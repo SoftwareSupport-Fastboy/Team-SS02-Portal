@@ -248,8 +248,8 @@ export function RecordsDashboard({
       value: stats.total,
       icon: Layers,
       filterValue: '',
-      iconBg: 'bg-indigo-50 text-indigo-600',
-      activeRing: 'ring-indigo-500 border-indigo-300',
+      iconBg: 'bg-indigo-50 text-indigo-600 dark:bg-indigo-950/70 dark:text-indigo-400',
+      activeRing: 'ring-indigo-500 border-indigo-300 dark:border-indigo-500',
     },
     {
       key: 'pending',
@@ -257,8 +257,8 @@ export function RecordsDashboard({
       value: stats.pending,
       icon: Clock,
       filterValue: 'Pending',
-      iconBg: 'bg-amber-50 text-amber-600',
-      activeRing: 'ring-amber-500 border-amber-300',
+      iconBg: 'bg-amber-50 text-amber-600 dark:bg-amber-950/70 dark:text-amber-400',
+      activeRing: 'ring-amber-500 border-amber-300 dark:border-amber-500',
     },
     {
       key: 'approved',
@@ -266,8 +266,8 @@ export function RecordsDashboard({
       value: stats.approved,
       icon: CheckCircle2,
       filterValue: 'Approved',
-      iconBg: 'bg-emerald-50 text-emerald-600',
-      activeRing: 'ring-emerald-500 border-emerald-300',
+      iconBg: 'bg-emerald-50 text-emerald-600 dark:bg-emerald-950/70 dark:text-emerald-400',
+      activeRing: 'ring-emerald-500 border-emerald-300 dark:border-emerald-500',
     },
     {
       key: 'denied',
@@ -275,8 +275,8 @@ export function RecordsDashboard({
       value: stats.denied,
       icon: XCircle,
       filterValue: 'Denied',
-      iconBg: 'bg-rose-50 text-rose-600',
-      activeRing: 'ring-rose-500 border-rose-300',
+      iconBg: 'bg-rose-50 text-rose-600 dark:bg-rose-950/70 dark:text-rose-400',
+      activeRing: 'ring-rose-500 border-rose-300 dark:border-rose-500',
     },
   ];
 
@@ -285,10 +285,10 @@ export function RecordsDashboard({
       {/* Top heading + Primary CTA */}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="text-xl font-bold tracking-tight text-slate-900 sm:text-2xl">
+          <h1 className="text-xl font-bold tracking-tight text-slate-900 sm:text-2xl dark:text-white">
             Danh sách dữ liệu nội bộ
           </h1>
-          <p className="mt-1 text-sm text-slate-500">
+          <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
             {isReviewer
               ? 'Theo dõi, lọc và duyệt nhanh các mục dữ liệu từ toàn bộ thành viên team SS-02.'
               : 'Tạo mới dữ liệu và theo dõi trạng thái duyệt. Bạn chỉ có thể sửa/xóa bản ghi của mình khi đang Pending.'}
@@ -301,7 +301,7 @@ export function RecordsDashboard({
             onClick={() => fetchRecords(true)}
             disabled={refreshing}
             title="Làm mới dữ liệu"
-            className="inline-flex items-center justify-center rounded-xl border border-slate-200 bg-white p-2.5 text-slate-600 shadow-xs transition-colors hover:bg-slate-50 hover:text-slate-900 disabled:opacity-50"
+            className="inline-flex items-center justify-center rounded-xl border border-slate-200 bg-white p-2.5 text-slate-600 shadow-xs transition-colors hover:bg-slate-50 hover:text-slate-900 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700 dark:hover:text-white"
           >
             <RefreshCw className={`h-4 w-4 ${refreshing ? 'animate-spin' : ''}`} />
           </button>
@@ -320,31 +320,32 @@ export function RecordsDashboard({
       <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
         {statCards.map((card) => {
           const Icon = card.icon;
-          const isSelected = statusFilter === card.filterValue && (card.filterValue !== '' || !statusFilter);
+          const isSelected =
+            statusFilter === card.filterValue && (card.filterValue !== '' || !statusFilter);
           return (
             <button
               key={card.key}
               type="button"
               onClick={() =>
-                setStatusFilter((prev) =>
-                  prev === card.filterValue ? '' : card.filterValue
-                )
+                setStatusFilter((prev) => (prev === card.filterValue ? '' : card.filterValue))
               }
-              className={`group flex flex-col justify-between rounded-2xl border bg-white p-4 text-left shadow-xs transition-all hover:shadow-md sm:p-5 ${
+              className={`group flex flex-col justify-between rounded-2xl border bg-white p-4 text-left shadow-xs transition-all hover:shadow-md sm:p-5 dark:bg-slate-900 ${
                 isSelected && card.filterValue !== ''
                   ? `ring-2 ${card.activeRing}`
-                  : 'border-slate-200/80 hover:border-slate-300'
+                  : 'border-slate-200/80 hover:border-slate-300 dark:border-slate-800 dark:hover:border-slate-700'
               }`}
             >
               <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-medium text-slate-500 sm:text-sm">
+                <span className="text-xs font-medium text-slate-500 sm:text-sm dark:text-slate-400">
                   {card.label}
                 </span>
-                <div className={`flex h-9 w-9 items-center justify-center rounded-xl ${card.iconBg}`}>
+                <div
+                  className={`flex h-9 w-9 items-center justify-center rounded-xl ${card.iconBg}`}
+                >
                   <Icon className="h-4 w-4 sm:h-5 sm:w-5" />
                 </div>
               </div>
-              <p className="mt-3 text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl">
+              <p className="mt-3 text-2xl font-bold tracking-tight text-slate-900 sm:text-3xl dark:text-white">
                 {card.value}
               </p>
             </button>
@@ -353,17 +354,17 @@ export function RecordsDashboard({
       </div>
 
       {/* Filter Bar */}
-      <div className="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-xs">
+      <div className="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-xs dark:border-slate-800 dark:bg-slate-900">
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-12">
           {/* Search */}
           <div className="relative lg:col-span-4">
-            <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+            <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400 dark:text-slate-500" />
             <input
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Tìm tiêu đề, phân loại, người tạo..."
-              className="w-full rounded-xl border border-slate-200 bg-slate-50/70 py-2.5 pl-10 pr-3.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:bg-white focus:ring-2 focus:ring-indigo-500/20 focus:outline-none"
+              className="w-full rounded-xl border border-slate-200 bg-slate-50/70 py-2.5 pl-10 pr-3.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:bg-white focus:ring-2 focus:ring-indigo-500/20 focus:outline-none dark:border-slate-700 dark:bg-slate-800/80 dark:text-slate-100 dark:placeholder:text-slate-500 dark:focus:bg-slate-800"
             />
           </div>
 
@@ -373,7 +374,7 @@ export function RecordsDashboard({
               aria-label="Lọc theo tên nhân viên"
               value={creatorFilter}
               onChange={(e) => setCreatorFilter(e.target.value)}
-              className="w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2.5 text-sm text-slate-800 focus:border-indigo-500 focus:bg-white focus:ring-2 focus:ring-indigo-500/20 focus:outline-none"
+              className="w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2.5 text-sm text-slate-800 focus:border-indigo-500 focus:bg-white focus:ring-2 focus:ring-indigo-500/20 focus:outline-none dark:border-slate-700 dark:bg-slate-800/80 dark:text-slate-100 dark:focus:bg-slate-800"
             >
               <option value="">Tất cả nhân viên</option>
               {creators.map((c) => (
@@ -390,7 +391,7 @@ export function RecordsDashboard({
               aria-label="Lọc theo trạng thái"
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value)}
-              className="w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2.5 text-sm text-slate-800 focus:border-indigo-500 focus:bg-white focus:ring-2 focus:ring-indigo-500/20 focus:outline-none"
+              className="w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2.5 text-sm text-slate-800 focus:border-indigo-500 focus:bg-white focus:ring-2 focus:ring-indigo-500/20 focus:outline-none dark:border-slate-700 dark:bg-slate-800/80 dark:text-slate-100 dark:focus:bg-slate-800"
             >
               <option value="">Tất cả trạng thái</option>
               {RECORD_STATUSES.map((s) => (
@@ -409,7 +410,7 @@ export function RecordsDashboard({
               title="Từ ngày"
               value={dateFrom}
               onChange={(e) => setDateFrom(e.target.value)}
-              className="w-full rounded-xl border border-slate-200 bg-slate-50/70 px-2.5 py-2.5 text-xs text-slate-700 focus:border-indigo-500 focus:bg-white focus:ring-2 focus:ring-indigo-500/20 focus:outline-none"
+              className="w-full rounded-xl border border-slate-200 bg-slate-50/70 px-2.5 py-2.5 text-xs text-slate-700 focus:border-indigo-500 focus:bg-white focus:ring-2 focus:ring-indigo-500/20 focus:outline-none dark:border-slate-700 dark:bg-slate-800/80 dark:text-slate-200 dark:focus:bg-slate-800"
             />
             <input
               type="date"
@@ -417,20 +418,22 @@ export function RecordsDashboard({
               title="Đến ngày"
               value={dateTo}
               onChange={(e) => setDateTo(e.target.value)}
-              className="w-full rounded-xl border border-slate-200 bg-slate-50/70 px-2.5 py-2.5 text-xs text-slate-700 focus:border-indigo-500 focus:bg-white focus:ring-2 focus:ring-indigo-500/20 focus:outline-none"
+              className="w-full rounded-xl border border-slate-200 bg-slate-50/70 px-2.5 py-2.5 text-xs text-slate-700 focus:border-indigo-500 focus:bg-white focus:ring-2 focus:ring-indigo-500/20 focus:outline-none dark:border-slate-700 dark:bg-slate-800/80 dark:text-slate-200 dark:focus:bg-slate-800"
             />
           </div>
         </div>
 
         {hasActiveFilters && (
-          <div className="mt-3 flex items-center justify-between border-t border-slate-100 pt-3 text-xs text-slate-500">
+          <div className="mt-3 flex items-center justify-between border-t border-slate-100 pt-3 text-xs text-slate-500 dark:border-slate-800 dark:text-slate-400">
             <span>
-              Đang hiển thị <strong className="text-slate-800">{records.length}</strong> bản ghi phù hợp
+              Đang hiển thị{' '}
+              <strong className="text-slate-800 dark:text-slate-100">{records.length}</strong> bản
+              ghi phù hợp
             </span>
             <button
               type="button"
               onClick={clearFilters}
-              className="inline-flex items-center gap-1 font-medium text-indigo-600 hover:text-indigo-700"
+              className="inline-flex items-center gap-1 font-medium text-indigo-600 hover:text-indigo-700 dark:text-indigo-400 dark:hover:text-indigo-300"
             >
               <FilterX className="h-3.5 w-3.5" />
               Xóa bộ lọc
@@ -441,17 +444,17 @@ export function RecordsDashboard({
 
       {/* Records List: Loading / Empty / Desktop Table + Mobile Cards */}
       {loading ? (
-        <div className="rounded-2xl border border-slate-200/80 bg-white p-12 text-center shadow-xs">
-          <div className="mx-auto h-8 w-8 animate-spin rounded-full border-2 border-indigo-600 border-t-transparent" />
-          <p className="mt-3 text-sm text-slate-500">Đang tải dữ liệu...</p>
+        <div className="rounded-2xl border border-slate-200/80 bg-white p-12 text-center shadow-xs dark:border-slate-800 dark:bg-slate-900">
+          <div className="mx-auto h-8 w-8 animate-spin rounded-full border-2 border-indigo-600 border-t-transparent dark:border-indigo-400 dark:border-t-transparent" />
+          <p className="mt-3 text-sm text-slate-500 dark:text-slate-400">Đang tải dữ liệu...</p>
         </div>
       ) : records.length === 0 ? (
-        <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-12 text-center">
-          <Layers className="mx-auto h-10 w-10 text-slate-300" />
-          <h3 className="mt-3 text-base font-semibold text-slate-800">
+        <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-12 text-center dark:border-slate-700 dark:bg-slate-900">
+          <Layers className="mx-auto h-10 w-10 text-slate-300 dark:text-slate-600" />
+          <h3 className="mt-3 text-base font-semibold text-slate-800 dark:text-slate-100">
             {hasActiveFilters ? 'Không tìm thấy bản ghi phù hợp' : 'Chưa có dữ liệu nào'}
           </h3>
-          <p className="mt-1 text-sm text-slate-500">
+          <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
             {hasActiveFilters
               ? 'Hãy thử thay đổi từ khóa hoặc xóa bớt điều kiện lọc.'
               : 'Nhấn nút "Tạo mới" để thêm mục dữ liệu đầu tiên cho team SS-02.'}
@@ -460,7 +463,7 @@ export function RecordsDashboard({
             <button
               type="button"
               onClick={clearFilters}
-              className="mt-4 inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+              className="mt-4 inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
             >
               <FilterX className="h-4 w-4" />
               Xóa bộ lọc
@@ -479,29 +482,29 @@ export function RecordsDashboard({
       ) : (
         <>
           {/* Desktop Table */}
-          <div className="hidden overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-xs md:block">
+          <div className="hidden overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-xs md:block dark:border-slate-800 dark:bg-slate-900">
             <div className="overflow-x-auto">
-              <table className="min-w-full divide-y divide-slate-200">
-                <thead className="bg-slate-50/80">
+              <table className="min-w-full divide-y divide-slate-200 dark:divide-slate-800">
+                <thead className="bg-slate-50/80 dark:bg-slate-800/60">
                   <tr>
-                    <th className="px-5 py-3.5 text-left text-xs font-semibold uppercase tracking-wider text-slate-500">
+                    <th className="px-5 py-3.5 text-left text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                       Nội dung / Phân loại
                     </th>
-                    <th className="px-4 py-3.5 text-left text-xs font-semibold uppercase tracking-wider text-slate-500">
+                    <th className="px-4 py-3.5 text-left text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                       Người tạo
                     </th>
-                    <th className="px-4 py-3.5 text-left text-xs font-semibold uppercase tracking-wider text-slate-500">
+                    <th className="px-4 py-3.5 text-left text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                       Trạng thái
                     </th>
-                    <th className="px-4 py-3.5 text-left text-xs font-semibold uppercase tracking-wider text-slate-500">
+                    <th className="px-4 py-3.5 text-left text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                       Ngày tạo
                     </th>
-                    <th className="px-5 py-3.5 text-right text-xs font-semibold uppercase tracking-wider text-slate-500">
+                    <th className="px-5 py-3.5 text-right text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                       Thao tác
                     </th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100 bg-white">
+                <tbody className="divide-y divide-slate-100 bg-white dark:divide-slate-800/80 dark:bg-slate-900">
                   {records.map((rec) => {
                     const canModify = canEditOrDeleteRecord(user, rec);
                     const isBusy = reviewingId === rec.id;
@@ -509,7 +512,7 @@ export function RecordsDashboard({
                     return (
                       <tr
                         key={rec.id}
-                        className="transition-colors hover:bg-slate-50/70"
+                        className="transition-colors hover:bg-slate-50/70 dark:hover:bg-slate-800/40"
                       >
                         <td className="max-w-md px-5 py-4 align-top">
                           <div className="flex flex-col gap-1.5">
@@ -517,26 +520,27 @@ export function RecordsDashboard({
                               <button
                                 type="button"
                                 onClick={() => setViewingRecord(rec)}
-                                className="text-left text-sm font-semibold text-slate-900 hover:text-indigo-600"
+                                className="text-left text-sm font-semibold text-slate-900 hover:text-indigo-600 dark:text-white dark:hover:text-indigo-400"
                               >
                                 {rec.title}
                               </button>
                             </div>
                             <div className="flex flex-wrap items-center gap-2">
-                              <span className="inline-flex items-center rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600">
+                              <span className="inline-flex items-center rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600 dark:bg-slate-800 dark:text-slate-300">
                                 {rec.category}
                               </span>
                             </div>
                             {rec.description && (
-                              <p className="line-clamp-2 text-xs leading-relaxed text-slate-500">
+                              <p className="line-clamp-2 text-xs leading-relaxed text-slate-500 dark:text-slate-400">
                                 {rec.description}
                               </p>
                             )}
                             {rec.status === 'Denied' && rec.reject_reason && (
-                              <div className="mt-1 flex items-start gap-1.5 rounded-lg border border-rose-200/70 bg-rose-50/70 px-2.5 py-1.5 text-xs text-rose-800">
-                                <MessageSquareWarning className="mt-0.5 h-3.5 w-3.5 shrink-0 text-rose-500" />
+                              <div className="mt-1 flex items-start gap-1.5 rounded-lg border border-rose-200/70 bg-rose-50/70 px-2.5 py-1.5 text-xs text-rose-800 dark:border-rose-900/60 dark:bg-rose-950/40 dark:text-rose-200">
+                                <MessageSquareWarning className="mt-0.5 h-3.5 w-3.5 shrink-0 text-rose-500 dark:text-rose-400" />
                                 <span>
-                                  <strong className="font-semibold">Lý do:</strong> {rec.reject_reason}
+                                  <strong className="font-semibold">Lý do:</strong>{' '}
+                                  {rec.reject_reason}
                                 </span>
                               </div>
                             )}
@@ -545,14 +549,16 @@ export function RecordsDashboard({
 
                         <td className="whitespace-nowrap px-4 py-4 align-top">
                           <div className="flex items-center gap-2.5">
-                            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-slate-100 text-xs font-semibold text-slate-700">
+                            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-slate-100 text-xs font-semibold text-slate-700 dark:bg-slate-800 dark:text-slate-200">
                               {getInitials(rec.created_by_name)}
                             </div>
                             <div className="min-w-0">
-                              <p className="text-sm font-medium text-slate-800">
+                              <p className="text-sm font-medium text-slate-800 dark:text-slate-100">
                                 {rec.created_by_name}
                               </p>
-                              <p className="text-xs text-slate-400">{rec.created_by_email}</p>
+                              <p className="text-xs text-slate-400 dark:text-slate-500">
+                                {rec.created_by_email}
+                              </p>
                             </div>
                           </div>
                         </td>
@@ -561,17 +567,17 @@ export function RecordsDashboard({
                           <div className="flex flex-col items-start gap-1">
                             <StatusBadge status={rec.status} />
                             {rec.reviewed_by_name && (
-                              <span className="text-[11px] text-slate-400">
+                              <span className="text-[11px] text-slate-400 dark:text-slate-500">
                                 bởi {rec.reviewed_by_name}
                               </span>
                             )}
                           </div>
                         </td>
 
-                        <td className="whitespace-nowrap px-4 py-4 align-top text-xs text-slate-600">
+                        <td className="whitespace-nowrap px-4 py-4 align-top text-xs text-slate-600 dark:text-slate-400">
                           <div>{formatDateTime(rec.created_at)}</div>
                           {rec.updated_at !== rec.created_at && (
-                            <div className="mt-0.5 text-[11px] text-slate-400">
+                            <div className="mt-0.5 text-[11px] text-slate-400 dark:text-slate-500">
                               Sửa: {formatDateTime(rec.updated_at)}
                             </div>
                           )}
@@ -587,7 +593,7 @@ export function RecordsDashboard({
                                     disabled={isBusy}
                                     onClick={() => handleQuickApprove(rec)}
                                     title="Approve (Duyệt)"
-                                    className="inline-flex items-center gap-1 rounded-lg bg-emerald-50 px-2.5 py-1.5 text-xs font-semibold text-emerald-700 ring-1 ring-inset ring-emerald-200 transition-colors hover:bg-emerald-600 hover:text-white disabled:opacity-50"
+                                    className="inline-flex items-center gap-1 rounded-lg bg-emerald-50 px-2.5 py-1.5 text-xs font-semibold text-emerald-700 ring-1 ring-inset ring-emerald-200 transition-colors hover:bg-emerald-600 hover:text-white disabled:opacity-50 dark:bg-emerald-950/60 dark:text-emerald-300 dark:ring-emerald-800/80 dark:hover:bg-emerald-600 dark:hover:text-white"
                                   >
                                     <Check className="h-3.5 w-3.5" />
                                     <span>Approve</span>
@@ -599,7 +605,7 @@ export function RecordsDashboard({
                                     disabled={isBusy}
                                     onClick={() => setDenyingRecord(rec)}
                                     title="Deny (Từ chối)"
-                                    className="inline-flex items-center gap-1 rounded-lg bg-rose-50 px-2.5 py-1.5 text-xs font-semibold text-rose-700 ring-1 ring-inset ring-rose-200 transition-colors hover:bg-rose-600 hover:text-white disabled:opacity-50"
+                                    className="inline-flex items-center gap-1 rounded-lg bg-rose-50 px-2.5 py-1.5 text-xs font-semibold text-rose-700 ring-1 ring-inset ring-rose-200 transition-colors hover:bg-rose-600 hover:text-white disabled:opacity-50 dark:bg-rose-950/60 dark:text-rose-300 dark:ring-rose-800/80 dark:hover:bg-rose-600 dark:hover:text-white"
                                   >
                                     <X className="h-3.5 w-3.5" />
                                     <span>Deny</span>
@@ -612,7 +618,7 @@ export function RecordsDashboard({
                               type="button"
                               onClick={() => setViewingRecord(rec)}
                               title="Xem chi tiết"
-                              className="rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700"
+                              className="rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-200"
                             >
                               <Eye className="h-4 w-4" />
                             </button>
@@ -623,7 +629,7 @@ export function RecordsDashboard({
                                   type="button"
                                   onClick={() => handleOpenEdit(rec)}
                                   title="Sửa"
-                                  className="rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-indigo-50 hover:text-indigo-600"
+                                  className="rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-indigo-50 hover:text-indigo-600 dark:hover:bg-indigo-950/70 dark:hover:text-indigo-400"
                                 >
                                   <Pencil className="h-4 w-4" />
                                 </button>
@@ -631,7 +637,7 @@ export function RecordsDashboard({
                                   type="button"
                                   onClick={() => setDeletingRecord(rec)}
                                   title="Xóa"
-                                  className="rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-rose-50 hover:text-rose-600"
+                                  className="rounded-lg p-1.5 text-slate-400 transition-colors hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-950/70 dark:hover:text-rose-400"
                                 >
                                   <Trash2 className="h-4 w-4" />
                                 </button>
@@ -656,10 +662,10 @@ export function RecordsDashboard({
               return (
                 <div
                   key={rec.id}
-                  className="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-xs"
+                  className="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-xs dark:border-slate-800 dark:bg-slate-900"
                 >
                   <div className="flex items-start justify-between gap-3">
-                    <span className="inline-flex items-center rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600">
+                    <span className="inline-flex items-center rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-medium text-slate-600 dark:bg-slate-800 dark:text-slate-300">
                       {rec.category}
                     </span>
                     <StatusBadge status={rec.status} />
@@ -668,34 +674,36 @@ export function RecordsDashboard({
                   <button
                     type="button"
                     onClick={() => setViewingRecord(rec)}
-                    className="mt-2 block text-left text-base font-semibold leading-snug text-slate-900"
+                    className="mt-2 block text-left text-base font-semibold leading-snug text-slate-900 dark:text-white"
                   >
                     {rec.title}
                   </button>
 
                   {rec.description && (
-                    <p className="mt-1.5 line-clamp-3 text-xs leading-relaxed text-slate-600">
+                    <p className="mt-1.5 line-clamp-3 text-xs leading-relaxed text-slate-600 dark:text-slate-400">
                       {rec.description}
                     </p>
                   )}
 
                   {rec.status === 'Denied' && rec.reject_reason && (
-                    <div className="mt-2.5 flex items-start gap-1.5 rounded-xl border border-rose-200/70 bg-rose-50/70 p-2.5 text-xs text-rose-800">
-                      <MessageSquareWarning className="mt-0.5 h-3.5 w-3.5 shrink-0 text-rose-500" />
+                    <div className="mt-2.5 flex items-start gap-1.5 rounded-xl border border-rose-200/70 bg-rose-50/70 p-2.5 text-xs text-rose-800 dark:border-rose-900/60 dark:bg-rose-950/40 dark:text-rose-200">
+                      <MessageSquareWarning className="mt-0.5 h-3.5 w-3.5 shrink-0 text-rose-500 dark:text-rose-400" />
                       <span>
                         <strong className="font-semibold">Lý do:</strong> {rec.reject_reason}
                       </span>
                     </div>
                   )}
 
-                  <div className="mt-3 flex items-center justify-between border-t border-slate-100 pt-3 text-xs text-slate-500">
+                  <div className="mt-3 flex items-center justify-between border-t border-slate-100 pt-3 text-xs text-slate-500 dark:border-slate-800 dark:text-slate-400">
                     <div className="min-w-0 truncate">
-                      <span className="font-medium text-slate-700">{rec.created_by_name}</span>
+                      <span className="font-medium text-slate-700 dark:text-slate-200">
+                        {rec.created_by_name}
+                      </span>
                     </div>
                     <span className="shrink-0">{formatDateTime(rec.created_at)}</span>
                   </div>
 
-                  <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-slate-100 pt-3">
+                  <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-slate-100 pt-3 dark:border-slate-800">
                     {isReviewer && rec.status !== 'Approved' && (
                       <button
                         type="button"
@@ -722,7 +730,7 @@ export function RecordsDashboard({
                     <button
                       type="button"
                       onClick={() => setViewingRecord(rec)}
-                      className="inline-flex items-center justify-center gap-1 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-700"
+                      className="inline-flex items-center justify-center gap-1 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
                     >
                       <Eye className="h-3.5 w-3.5" />
                       Xem
@@ -733,7 +741,7 @@ export function RecordsDashboard({
                         <button
                           type="button"
                           onClick={() => handleOpenEdit(rec)}
-                          className="inline-flex items-center justify-center gap-1 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-indigo-600"
+                          className="inline-flex items-center justify-center gap-1 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-indigo-600 dark:border-slate-700 dark:bg-slate-800 dark:text-indigo-400"
                         >
                           <Pencil className="h-3.5 w-3.5" />
                           Sửa
@@ -741,7 +749,7 @@ export function RecordsDashboard({
                         <button
                           type="button"
                           onClick={() => setDeletingRecord(rec)}
-                          className="inline-flex items-center justify-center gap-1 rounded-xl border border-rose-200 bg-white px-3 py-2 text-xs font-medium text-rose-600"
+                          className="inline-flex items-center justify-center gap-1 rounded-xl border border-rose-200 bg-white px-3 py-2 text-xs font-medium text-rose-600 dark:border-rose-900/60 dark:bg-slate-800 dark:text-rose-400"
                         >
                           <Trash2 className="h-3.5 w-3.5" />
                           Xóa

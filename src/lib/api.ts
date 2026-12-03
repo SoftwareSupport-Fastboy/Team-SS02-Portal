@@ -157,6 +157,10 @@ export const api = {
     return { ok: true };
   },
 
+  updateProfile(name: string): Promise<{ user: User }> {
+    return callAppsScript<{ user: User }>('updateProfile', { name });
+  },
+
   getRecords(filters: RecordFilters = {}): Promise<RecordsResponse> {
     return callAppsScript<RecordsResponse>('getRecords', {
       search: filters.search || '',

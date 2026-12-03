@@ -22,7 +22,6 @@ export function TeamManagement({
   const [users, setUsers] = useState<User[]>([]);
   const [loading, setLoading] = useState(true);
 
-  // Add/Edit modal state
   const [modalOpen, setModalOpen] = useState(false);
   const [editingUser, setEditingUser] = useState<User | null>(null);
   const [name, setName] = useState('');
@@ -31,10 +30,8 @@ export function TeamManagement({
   const [formError, setFormError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
-  // Quick role updating indicator
   const [updatingRoleId, setUpdatingRoleId] = useState<string | null>(null);
 
-  // Delete confirmation
   const [deletingUser, setDeletingUser] = useState<User | null>(null);
   const [deleteLoading, setDeleteLoading] = useState(false);
 
@@ -165,10 +162,10 @@ export function TeamManagement({
     <div className="space-y-6">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h1 className="text-xl font-bold tracking-tight text-slate-900 sm:text-2xl">
+          <h1 className="text-xl font-bold tracking-tight text-slate-900 sm:text-2xl dark:text-white">
             Quản lý nhân sự (Whitelist)
           </h1>
-          <p className="mt-1 text-sm text-slate-500">
+          <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
             Quản lý danh sách email Google được phép truy cập hệ thống nội bộ và phân quyền vai trò.
           </p>
         </div>
@@ -185,54 +182,63 @@ export function TeamManagement({
 
       {/* Role Summary Pills */}
       <div className="grid grid-cols-3 gap-3 sm:max-w-lg">
-        <div className="rounded-2xl border border-slate-200/80 bg-white p-3.5 shadow-xs">
-          <span className="text-xs font-medium text-slate-500">Admin</span>
-          <p className="mt-1 text-2xl font-bold text-violet-700">{adminCount}</p>
+        <div className="rounded-2xl border border-slate-200/80 bg-white p-3.5 shadow-xs dark:border-slate-800 dark:bg-slate-900">
+          <span className="text-xs font-medium text-slate-500 dark:text-slate-400">Admin</span>
+          <p className="mt-1 text-2xl font-bold text-violet-700 dark:text-violet-400">
+            {adminCount}
+          </p>
         </div>
-        <div className="rounded-2xl border border-slate-200/80 bg-white p-3.5 shadow-xs">
-          <span className="text-xs font-medium text-slate-500">Manager</span>
-          <p className="mt-1 text-2xl font-bold text-sky-700">{managerCount}</p>
+        <div className="rounded-2xl border border-slate-200/80 bg-white p-3.5 shadow-xs dark:border-slate-800 dark:bg-slate-900">
+          <span className="text-xs font-medium text-slate-500 dark:text-slate-400">Manager</span>
+          <p className="mt-1 text-2xl font-bold text-sky-700 dark:text-sky-400">{managerCount}</p>
         </div>
-        <div className="rounded-2xl border border-slate-200/80 bg-white p-3.5 shadow-xs">
-          <span className="text-xs font-medium text-slate-500">Member</span>
-          <p className="mt-1 text-2xl font-bold text-slate-800">{memberCount}</p>
+        <div className="rounded-2xl border border-slate-200/80 bg-white p-3.5 shadow-xs dark:border-slate-800 dark:bg-slate-900">
+          <span className="text-xs font-medium text-slate-500 dark:text-slate-400">Member</span>
+          <p className="mt-1 text-2xl font-bold text-slate-800 dark:text-slate-100">
+            {memberCount}
+          </p>
         </div>
       </div>
 
       {loading ? (
-        <div className="rounded-2xl border border-slate-200/80 bg-white p-12 text-center shadow-xs">
-          <div className="mx-auto h-8 w-8 animate-spin rounded-full border-2 border-indigo-600 border-t-transparent" />
-          <p className="mt-3 text-sm text-slate-500">Đang tải danh sách nhân sự...</p>
+        <div className="rounded-2xl border border-slate-200/80 bg-white p-12 text-center shadow-xs dark:border-slate-800 dark:bg-slate-900">
+          <div className="mx-auto h-8 w-8 animate-spin rounded-full border-2 border-indigo-600 border-t-transparent dark:border-indigo-400 dark:border-t-transparent" />
+          <p className="mt-3 text-sm text-slate-500 dark:text-slate-400">
+            Đang tải danh sách nhân sự...
+          </p>
         </div>
       ) : (
         <>
           {/* Desktop Table */}
-          <div className="hidden overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-xs md:block">
-            <table className="min-w-full divide-y divide-slate-200">
-              <thead className="bg-slate-50/80">
+          <div className="hidden overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-xs md:block dark:border-slate-800 dark:bg-slate-900">
+            <table className="min-w-full divide-y divide-slate-200 dark:divide-slate-800">
+              <thead className="bg-slate-50/80 dark:bg-slate-800/60">
                 <tr>
-                  <th className="px-5 py-3.5 text-left text-xs font-semibold uppercase tracking-wider text-slate-500">
+                  <th className="px-5 py-3.5 text-left text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                     Thành viên
                   </th>
-                  <th className="px-4 py-3.5 text-left text-xs font-semibold uppercase tracking-wider text-slate-500">
+                  <th className="px-4 py-3.5 text-left text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                     Email Google
                   </th>
-                  <th className="px-4 py-3.5 text-left text-xs font-semibold uppercase tracking-wider text-slate-500">
+                  <th className="px-4 py-3.5 text-left text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                     Vai trò (Role)
                   </th>
-                  <th className="px-4 py-3.5 text-left text-xs font-semibold uppercase tracking-wider text-slate-500">
+                  <th className="px-4 py-3.5 text-left text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                     Ngày thêm
                   </th>
-                  <th className="px-5 py-3.5 text-right text-xs font-semibold uppercase tracking-wider text-slate-500">
+                  <th className="px-5 py-3.5 text-right text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                     Thao tác
                   </th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100 bg-white">
+              <tbody className="divide-y divide-slate-100 bg-white dark:divide-slate-800/80 dark:bg-slate-900">
                 {users.map((u) => {
                   const isSelf = u.id === currentUser.id;
                   return (
-                    <tr key={u.id} className="transition-colors hover:bg-slate-50/70">
+                    <tr
+                      key={u.id}
+                      className="transition-colors hover:bg-slate-50/70 dark:hover:bg-slate-800/40"
+                    >
                       <td className="whitespace-nowrap px-5 py-3.5">
                         <div className="flex items-center gap-3">
                           {u.avatar_url ? (
@@ -243,15 +249,17 @@ export function TeamManagement({
                               referrerPolicy="no-referrer"
                             />
                           ) : (
-                            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-indigo-50 text-xs font-semibold text-indigo-700">
+                            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-indigo-50 text-xs font-semibold text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300">
                               {getInitials(u.name)}
                             </div>
                           )}
                           <div>
                             <div className="flex items-center gap-2">
-                              <span className="text-sm font-semibold text-slate-900">{u.name}</span>
+                              <span className="text-sm font-semibold text-slate-900 dark:text-white">
+                                {u.name}
+                              </span>
                               {isSelf && (
-                                <span className="rounded-md bg-indigo-50 px-1.5 py-0.5 text-[10px] font-semibold text-indigo-600">
+                                <span className="rounded-md bg-indigo-50 px-1.5 py-0.5 text-[10px] font-semibold text-indigo-600 dark:bg-indigo-950/80 dark:text-indigo-300">
                                   Bạn
                                 </span>
                               )}
@@ -260,7 +268,7 @@ export function TeamManagement({
                         </div>
                       </td>
 
-                      <td className="whitespace-nowrap px-4 py-3.5 text-sm text-slate-600">
+                      <td className="whitespace-nowrap px-4 py-3.5 text-sm text-slate-600 dark:text-slate-300">
                         {u.email}
                       </td>
 
@@ -271,7 +279,7 @@ export function TeamManagement({
                             value={u.role}
                             disabled={updatingRoleId === u.id}
                             onChange={(e) => handleInlineRoleChange(u, e.target.value as UserRole)}
-                            className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 focus:outline-none disabled:opacity-50"
+                            className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 focus:outline-none disabled:opacity-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
                           >
                             {USER_ROLES.map((r) => (
                               <option key={r} value={r}>
@@ -283,7 +291,7 @@ export function TeamManagement({
                         </div>
                       </td>
 
-                      <td className="whitespace-nowrap px-4 py-3.5 text-xs text-slate-500">
+                      <td className="whitespace-nowrap px-4 py-3.5 text-xs text-slate-500 dark:text-slate-400">
                         {formatShortDate(u.created_at)}
                       </td>
 
@@ -293,7 +301,7 @@ export function TeamManagement({
                             type="button"
                             onClick={() => openEditModal(u)}
                             title="Chỉnh sửa"
-                            className="rounded-lg p-1.5 text-slate-400 hover:bg-indigo-50 hover:text-indigo-600"
+                            className="rounded-lg p-1.5 text-slate-400 hover:bg-indigo-50 hover:text-indigo-600 dark:hover:bg-indigo-950/70 dark:hover:text-indigo-400"
                           >
                             <Pencil className="h-4 w-4" />
                           </button>
@@ -306,7 +314,7 @@ export function TeamManagement({
                                 ? 'Không thể tự xóa tài khoản đang đăng nhập'
                                 : 'Xóa khỏi danh sách truy cập'
                             }
-                            className="rounded-lg p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600 disabled:cursor-not-allowed disabled:opacity-30"
+                            className="rounded-lg p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600 disabled:cursor-not-allowed disabled:opacity-30 dark:hover:bg-rose-950/70 dark:hover:text-rose-400"
                           >
                             <Trash2 className="h-4 w-4" />
                           </button>
@@ -326,35 +334,39 @@ export function TeamManagement({
               return (
                 <div
                   key={u.id}
-                  className="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-xs"
+                  className="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-xs dark:border-slate-800 dark:bg-slate-900"
                 >
                   <div className="flex items-start justify-between gap-3">
                     <div className="flex min-w-0 items-center gap-3">
-                      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-indigo-50 text-xs font-semibold text-indigo-700">
+                      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-indigo-50 text-xs font-semibold text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300">
                         {getInitials(u.name)}
                       </div>
                       <div className="min-w-0">
                         <div className="flex items-center gap-1.5">
-                          <p className="truncate text-sm font-semibold text-slate-900">{u.name}</p>
+                          <p className="truncate text-sm font-semibold text-slate-900 dark:text-white">
+                            {u.name}
+                          </p>
                           {isSelf && (
-                            <span className="rounded bg-indigo-50 px-1.5 py-0.5 text-[10px] font-semibold text-indigo-600">
+                            <span className="rounded bg-indigo-50 px-1.5 py-0.5 text-[10px] font-semibold text-indigo-600 dark:bg-indigo-950/80 dark:text-indigo-300">
                               Bạn
                             </span>
                           )}
                         </div>
-                        <p className="truncate text-xs text-slate-500">{u.email}</p>
+                        <p className="truncate text-xs text-slate-500 dark:text-slate-400">
+                          {u.email}
+                        </p>
                       </div>
                     </div>
                     <RoleBadge role={u.role} />
                   </div>
 
-                  <div className="mt-3 flex items-center justify-between gap-2 border-t border-slate-100 pt-3">
+                  <div className="mt-3 flex items-center justify-between gap-2 border-t border-slate-100 pt-3 dark:border-slate-800">
                     <select
                       aria-label={`Đổi vai trò cho ${u.name}`}
                       value={u.role}
                       disabled={updatingRoleId === u.id}
                       onChange={(e) => handleInlineRoleChange(u, e.target.value as UserRole)}
-                      className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-700"
+                      className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
                     >
                       {USER_ROLES.map((r) => (
                         <option key={r} value={r}>
@@ -367,7 +379,7 @@ export function TeamManagement({
                       <button
                         type="button"
                         onClick={() => openEditModal(u)}
-                        className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-indigo-600"
+                        className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-indigo-600 dark:border-slate-700 dark:bg-slate-800 dark:text-indigo-400"
                       >
                         <Pencil className="h-3.5 w-3.5" />
                         Sửa
@@ -376,7 +388,7 @@ export function TeamManagement({
                         type="button"
                         disabled={isSelf}
                         onClick={() => setDeletingUser(u)}
-                        className="inline-flex items-center gap-1 rounded-xl border border-rose-200 bg-white px-3 py-1.5 text-xs font-medium text-rose-600 disabled:opacity-40"
+                        className="inline-flex items-center gap-1 rounded-xl border border-rose-200 bg-white px-3 py-1.5 text-xs font-medium text-rose-600 disabled:opacity-40 dark:border-rose-900/60 dark:bg-slate-800 dark:text-rose-400"
                       >
                         <Trash2 className="h-3.5 w-3.5" />
                         Xóa
@@ -392,14 +404,14 @@ export function TeamManagement({
 
       {/* Add / Edit User Modal */}
       {modalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-xs">
-          <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white shadow-xl">
-            <div className="flex items-center justify-between border-b border-slate-100 px-6 py-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-xs">
+          <div className="w-full max-w-md rounded-2xl border border-slate-200 bg-white shadow-xl dark:border-slate-800 dark:bg-slate-900">
+            <div className="flex items-center justify-between border-b border-slate-100 px-6 py-4 dark:border-slate-800">
               <div className="flex items-center gap-2.5">
-                <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600">
+                <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600 dark:bg-indigo-950/70 dark:text-indigo-400">
                   <UsersIcon className="h-4 w-4" />
                 </div>
-                <h2 className="text-base font-semibold text-slate-900">
+                <h2 className="text-base font-semibold text-slate-900 dark:text-white">
                   {editingUser ? 'Chỉnh sửa nhân viên' : 'Thêm nhân viên mới'}
                 </h2>
               </div>
@@ -407,7 +419,7 @@ export function TeamManagement({
                 type="button"
                 onClick={() => setModalOpen(false)}
                 disabled={submitting}
-                className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
+                className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600 dark:hover:bg-slate-800 dark:hover:text-slate-200"
               >
                 <X className="h-5 w-5" />
               </button>
@@ -415,13 +427,16 @@ export function TeamManagement({
 
             <form onSubmit={handleSubmit} className="space-y-4 p-6">
               {formError && (
-                <div className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs text-rose-700">
+                <div className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs text-rose-700 dark:border-rose-900/60 dark:bg-rose-950/50 dark:text-rose-300">
                   {formError}
                 </div>
               )}
 
               <div>
-                <label htmlFor="user-name" className="block text-sm font-medium text-slate-700">
+                <label
+                  htmlFor="user-name"
+                  className="block text-sm font-medium text-slate-700 dark:text-slate-300"
+                >
                   Tên hiển thị <span className="text-rose-500">*</span>
                 </label>
                 <input
@@ -431,16 +446,19 @@ export function TeamManagement({
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                   placeholder="Ví dụ: Nguyen Van A (SS-02)"
-                  className="mt-1.5 block w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 focus:outline-none"
+                  className="mt-1.5 block w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:placeholder:text-slate-500"
                 />
               </div>
 
               <div>
-                <label htmlFor="user-email" className="block text-sm font-medium text-slate-700">
+                <label
+                  htmlFor="user-email"
+                  className="block text-sm font-medium text-slate-700 dark:text-slate-300"
+                >
                   Email Google <span className="text-rose-500">*</span>
                 </label>
                 <div className="relative mt-1.5">
-                  <Mail className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                  <Mail className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400 dark:text-slate-500" />
                   <input
                     id="user-email"
                     type="email"
@@ -448,22 +466,25 @@ export function TeamManagement({
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     placeholder="name@fastboy.net"
-                    className="block w-full rounded-xl border border-slate-300 bg-white py-2.5 pl-10 pr-3.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 focus:outline-none"
+                    className="block w-full rounded-xl border border-slate-300 bg-white py-2.5 pl-10 pr-3.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:placeholder:text-slate-500"
                   />
                 </div>
               </div>
 
               <div>
-                <label htmlFor="user-role" className="block text-sm font-medium text-slate-700">
+                <label
+                  htmlFor="user-role"
+                  className="block text-sm font-medium text-slate-700 dark:text-slate-300"
+                >
                   Vai trò (Role) <span className="text-rose-500">*</span>
                 </label>
                 <div className="relative mt-1.5">
-                  <Shield className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                  <Shield className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400 dark:text-slate-500" />
                   <select
                     id="user-role"
                     value={role}
                     onChange={(e) => setRole(e.target.value as UserRole)}
-                    className="block w-full rounded-xl border border-slate-300 bg-white py-2.5 pl-10 pr-3.5 text-sm text-slate-900 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 focus:outline-none"
+                    className="block w-full rounded-xl border border-slate-300 bg-white py-2.5 pl-10 pr-3.5 text-sm text-slate-900 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 focus:outline-none dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
                   >
                     {USER_ROLES.map((r) => (
                       <option key={r} value={r}>
@@ -472,17 +493,17 @@ export function TeamManagement({
                     ))}
                   </select>
                 </div>
-                <p className="mt-1.5 text-xs text-slate-400">
+                <p className="mt-1.5 text-xs text-slate-400 dark:text-slate-500">
                   Admin & Manager có quyền duyệt dữ liệu và quản lý danh sách nhân sự.
                 </p>
               </div>
 
-              <div className="flex items-center justify-end gap-2.5 border-t border-slate-100 pt-4">
+              <div className="flex items-center justify-end gap-2.5 border-t border-slate-100 pt-4 dark:border-slate-800">
                 <button
                   type="button"
                   onClick={() => setModalOpen(false)}
                   disabled={submitting}
-                  className="rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50"
+                  className="rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
                 >
                   Hủy
                 </button>

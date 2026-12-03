@@ -41,7 +41,7 @@
 
 ## 3. Publish lên GitHub Pages
 
-1. Push toàn bộ dự án lên repo `softwaresupport-fastboy/team-ss02-portal` (nhánh `main`).
+1. Push toàn bộ dự án lên repo `softwaresupport-fastboy/Team-SS02-Portal` (nhánh `main`).
 2. Vào **Settings → Pages** của repo:
    - Ở mục **Build and deployment → Source**, chọn **GitHub Actions**.
 3. Vào **Settings → Secrets and variables → Actions → tab Variables → New repository variable**:

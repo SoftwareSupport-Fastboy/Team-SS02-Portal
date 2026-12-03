@@ -2,9 +2,12 @@ import type { RecordStatus, UserRole } from '../../shared/types';
 
 export function RoleBadge({ role }: { role: UserRole }) {
   const styles: Record<UserRole, string> = {
-    Admin: 'bg-violet-50 text-violet-700 ring-violet-200',
-    Manager: 'bg-sky-50 text-sky-700 ring-sky-200',
-    Member: 'bg-slate-100 text-slate-700 ring-slate-200',
+    Admin:
+      'bg-violet-50 text-violet-700 ring-violet-200 dark:bg-violet-950/70 dark:text-violet-300 dark:ring-violet-800/80',
+    Manager:
+      'bg-sky-50 text-sky-700 ring-sky-200 dark:bg-sky-950/70 dark:text-sky-300 dark:ring-sky-800/80',
+    Member:
+      'bg-slate-100 text-slate-700 ring-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:ring-slate-700',
   };
 
   return (
@@ -23,18 +26,21 @@ export function StatusBadge({ status }: { status: RecordStatus }) {
   > = {
     Pending: {
       label: 'Pending',
-      badgeClass: 'bg-amber-50 text-amber-800 ring-amber-200',
-      dotClass: 'bg-amber-500',
+      badgeClass:
+        'bg-amber-50 text-amber-800 ring-amber-200 dark:bg-amber-950/70 dark:text-amber-300 dark:ring-amber-800/80',
+      dotClass: 'bg-amber-500 dark:bg-amber-400',
     },
     Approved: {
       label: 'Approved',
-      badgeClass: 'bg-emerald-50 text-emerald-700 ring-emerald-200',
-      dotClass: 'bg-emerald-500',
+      badgeClass:
+        'bg-emerald-50 text-emerald-700 ring-emerald-200 dark:bg-emerald-950/70 dark:text-emerald-300 dark:ring-emerald-800/80',
+      dotClass: 'bg-emerald-500 dark:bg-emerald-400',
     },
     Denied: {
       label: 'Denied',
-      badgeClass: 'bg-rose-50 text-rose-700 ring-rose-200',
-      dotClass: 'bg-rose-500',
+      badgeClass:
+        'bg-rose-50 text-rose-700 ring-rose-200 dark:bg-rose-950/70 dark:text-rose-300 dark:ring-rose-800/80',
+      dotClass: 'bg-rose-500 dark:bg-rose-400',
     },
   };
 
