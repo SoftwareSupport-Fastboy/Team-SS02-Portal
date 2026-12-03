@@ -216,7 +216,7 @@ export function SettingsView({
               <p className="mt-0.5 text-slate-500 dark:text-slate-400">
                 {canManage
                   ? 'Toàn quyền xem, lọc, tạo, sửa, xóa và duyệt (Approve / Deny) mọi bản ghi.'
-                  : 'Được xem danh sách, tạo mới và chỉ sửa/xóa bản ghi của mình khi đang Pending.'}
+                  : 'Chỉ xem được dữ liệu do chính mình tạo, tạo mới và sửa/xóa khi đang Pending.'}
               </p>
             </div>
           </div>

@@ -298,7 +298,7 @@ export function RecordsDashboard({
           <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
             {isReviewer
               ? 'Theo dõi, lọc và duyệt nhanh Document, Video Clip và Solving Skill từ toàn bộ thành viên team SS-02.'
-              : 'Gửi duyệt Document, Video Clip, Solving Skill và theo dõi trạng thái. Bạn chỉ có thể sửa/xóa mục của mình khi đang Pending.'}
+              : 'Gửi duyệt Document, Video Clip, Solving Skill của bạn. Bạn chỉ xem được dữ liệu của bản thân và chỉ sửa/xóa khi đang Pending.'}
           </p>
         </div>
 
@@ -364,13 +364,17 @@ export function RecordsDashboard({
       <div className="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-xs dark:border-slate-800 dark:bg-slate-900">
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-12">
           {/* Search */}
-          <div className="relative sm:col-span-2 lg:col-span-3">
+          <div className={`relative sm:col-span-2 ${isReviewer ? 'lg:col-span-3' : 'lg:col-span-5'}`}>
             <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400 dark:text-slate-500" />
             <input
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Tìm vấn đề, ID, dịch vụ, người tạo..."
+              placeholder={
+                isReviewer
+                  ? 'Tìm vấn đề, ID, dịch vụ, người tạo...'
+                  : 'Tìm vấn đề, ID, dịch vụ của bạn...'
+              }
               className="w-full rounded-xl border border-slate-200 bg-slate-50/70 py-2.5 pl-10 pr-3.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:bg-white focus:ring-2 focus:ring-indigo-500/20 focus:outline-none dark:border-slate-700 dark:bg-slate-800/80 dark:text-slate-100 dark:placeholder:text-slate-500 dark:focus:bg-slate-800"
             />
           </div>
@@ -392,22 +396,24 @@ export function RecordsDashboard({
             </select>
           </div>
 
-          {/* Employee filter */}
-          <div className="lg:col-span-2">
-            <select
-              aria-label="Lọc theo tên nhân viên"
-              value={creatorFilter}
-              onChange={(e) => setCreatorFilter(e.target.value)}
-              className="w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2.5 text-sm text-slate-800 focus:border-indigo-500 focus:bg-white focus:ring-2 focus:ring-indigo-500/20 focus:outline-none dark:border-slate-700 dark:bg-slate-800/80 dark:text-slate-100 dark:focus:bg-slate-800"
-            >
-              <option value="">Tất cả nhân viên</option>
-              {creators.map((c) => (
-                <option key={c.email} value={c.email}>
-                  {c.name}
-                </option>
-              ))}
-            </select>
-          </div>
+          {/* Employee filter — ONLY shown for Leader & Admin */}
+          {isReviewer && (
+            <div className="lg:col-span-2">
+              <select
+                aria-label="Lọc theo tên nhân viên"
+                value={creatorFilter}
+                onChange={(e) => setCreatorFilter(e.target.value)}
+                className="w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2.5 text-sm text-slate-800 focus:border-indigo-500 focus:bg-white focus:ring-2 focus:ring-indigo-500/20 focus:outline-none dark:border-slate-700 dark:bg-slate-800/80 dark:text-slate-100 dark:focus:bg-slate-800"
+              >
+                <option value="">Tất cả nhân viên</option>
+                {creators.map((c) => (
+                  <option key={c.email} value={c.email}>
+                    {c.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
 
           {/* Status filter */}
           <div className="lg:col-span-2">
@@ -427,7 +433,7 @@ export function RecordsDashboard({
           </div>
 
           {/* Date range */}
-          <div className="grid grid-cols-2 gap-2 sm:col-span-1 lg:col-span-3">
+          <div className={`grid grid-cols-2 gap-2 ${isReviewer ? 'sm:col-span-1' : 'sm:col-span-2'} lg:col-span-3`}>
             <input
               type="date"
               aria-label="Từ ngày"
