@@ -1,7 +1,7 @@
 # SS-02 Portal — Quản lý & Duyệt Dữ liệu Nội bộ (Google Sheets + GitHub Pages)
 
 Ứng dụng web nội bộ cho **Team SS-02**, chạy hoàn toàn miễn phí với:
-- **Frontend:** React 19 + TypeScript + Tailwind CSS v4, publish trên **GitHub Pages** (`https://softwaresupport-fastboy.github.io/team-ss02-portal/`).
+- **Frontend:** React 19 + TypeScript + Tailwind CSS v4, publish trên **GitHub Pages** (`https://softwaresupport-fastboy.github.io/Team-SS02-Portal/`).
 - **Backend & Database:** **Google Sheets + Google Apps Script Web App**, xác thực **Google Identity Services (ID Token)** và kiểm tra phân quyền **RBAC** (`Admin`, `Manager`, `Member`) ở cả Frontend lẫn Backend.
 
 ---
@@ -49,4 +49,4 @@
    - *(Tùy chọn)* `VITE_GOOGLE_CLIENT_ID`: đã có mặc định trong workflow, có thể thêm nếu muốn thay đổi sau này.
 4. Vào tab **Actions** → chạy lại workflow **Deploy SS-02 Portal to GitHub Pages** (hoặc `git push` một commit mới).
 5. Sau ~1 phút, web sẽ sẵn sàng tại:
-   `https://softwaresupport-fastboy.github.io/team-ss02-portal/`
+   `https://softwaresupport-fastboy.github.io/Team-SS02-Portal/`
