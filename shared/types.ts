@@ -82,6 +82,7 @@ export interface DataRecord {
   ss_score?: string;
   service?: string;
   ticket_url?: string;
+  doc_url?: string;
   is_solved?: boolean;
   images?: string[];
 }

@@ -82,6 +82,7 @@ export function RecordFormModal({
   const [ssScore, setSsScore] = useState<string>(SS_SCORE_OPTIONS[0]);
   const [service, setService] = useState<string>(SERVICE_OPTIONS[0]);
   const [title, setTitle] = useState<string>('');
+  const [docUrl, setDocUrl] = useState<string>('');
   const [ticketUrl, setTicketUrl] = useState<string>('');
   const [description, setDescription] = useState<string>('');
   const [isSolved, setIsSolved] = useState<boolean>(false);
@@ -101,6 +102,7 @@ export function RecordFormModal({
       setSsScore(record.ss_score || SS_SCORE_OPTIONS[0]);
       setService(record.service || SERVICE_OPTIONS[0]);
       setTitle(record.title || '');
+      setDocUrl(record.doc_url || '');
       setTicketUrl(record.ticket_url || '');
       setDescription(record.description || '');
       setIsSolved(Boolean(record.is_solved));
@@ -114,6 +116,7 @@ export function RecordFormModal({
       setSsScore(SS_SCORE_OPTIONS[0]);
       setService(SERVICE_OPTIONS[0]);
       setTitle('');
+      setDocUrl('');
       setTicketUrl('');
       setDescription('');
       setIsSolved(false);
@@ -217,9 +220,10 @@ export function RecordFormModal({
         criteria,
         case_id: caseId.trim(),
         ss_score: ssScore,
-        service,
+        service: category === 'Solving Skill' ? service : '',
         ticket_url: ticketUrl.trim(),
-        is_solved: isSolved,
+        doc_url: category === 'Solving Skill' ? '' : docUrl.trim(),
+        is_solved: category === 'Solving Skill' ? isSolved : false,
         images,
         ...(canEditStatus
           ? {
@@ -329,157 +333,259 @@ export function RecordFormModal({
             </div>
           </div>
 
-          {/* Row 1: Tiêu chí | ID | Tính Solving Skill */}
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-            <div>
-              <label
-                htmlFor="rec-criteria"
-                className="block text-xs font-semibold text-slate-700 dark:text-slate-300"
-              >
-                Tiêu chí
-              </label>
-              <select
-                id="rec-criteria"
-                value={criteria}
-                onChange={(e) => setCriteria(e.target.value)}
-                className={`mt-1.5 ${inputClass}`}
-              >
-                {criteriaList.map((opt) => (
-                  <option key={opt} value={opt}>
-                    {opt}
-                  </option>
-                ))}
-              </select>
-            </div>
+          {category === 'Solving Skill' ? (
+            <>
+              {/* Row 1: Tiêu chí | ID | Loại Solving Skill */}
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                <div>
+                  <label
+                    htmlFor="rec-criteria"
+                    className="block text-xs font-semibold text-slate-700 dark:text-slate-300"
+                  >
+                    Tiêu chí
+                  </label>
+                  <select
+                    id="rec-criteria"
+                    value={criteria}
+                    onChange={(e) => setCriteria(e.target.value)}
+                    className={`mt-1.5 ${inputClass}`}
+                  >
+                    {criteriaList.map((opt) => (
+                      <option key={opt} value={opt}>
+                        {opt}
+                      </option>
+                    ))}
+                  </select>
+                </div>
 
-            <div>
-              <label
-                htmlFor="rec-case-id"
-                className="block text-xs font-semibold text-slate-700 dark:text-slate-300"
-              >
-                ID
-              </label>
-              <div className="relative mt-1.5">
-                <input
-                  id="rec-case-id"
-                  type="text"
-                  value={caseId}
-                  onChange={(e) => setCaseId(e.target.value)}
-                  placeholder="VD: 13352"
-                  className={`${inputClass} pr-9`}
-                />
-                <button
-                  type="button"
-                  onClick={() => handlePasteField(setCaseId)}
-                  title="Dán từ clipboard"
-                  className="absolute right-2 top-1/2 -translate-y-1/2 rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-indigo-600 dark:hover:bg-slate-700 dark:hover:text-indigo-400"
-                >
-                  <ClipboardPaste className="h-4 w-4" />
-                </button>
+                <div>
+                  <label
+                    htmlFor="rec-case-id"
+                    className="block text-xs font-semibold text-slate-700 dark:text-slate-300"
+                  >
+                    ID
+                  </label>
+                  <div className="relative mt-1.5">
+                    <input
+                      id="rec-case-id"
+                      type="text"
+                      value={caseId}
+                      onChange={(e) => setCaseId(e.target.value)}
+                      placeholder="VD: 13352"
+                      className={`${inputClass} pr-9`}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => handlePasteField(setCaseId)}
+                      title="Dán từ clipboard"
+                      className="absolute right-2 top-1/2 -translate-y-1/2 rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-indigo-600 dark:hover:bg-slate-700 dark:hover:text-indigo-400"
+                    >
+                      <ClipboardPaste className="h-4 w-4" />
+                    </button>
+                  </div>
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="rec-score"
+                    className="block text-xs font-semibold text-slate-700 dark:text-slate-300"
+                  >
+                    Loại Solving Skill
+                  </label>
+                  <select
+                    id="rec-score"
+                    value={ssScore}
+                    onChange={(e) => setSsScore(e.target.value)}
+                    className={`mt-1.5 ${inputClass}`}
+                  >
+                    {scoreList.map((opt) => (
+                      <option key={opt} value={opt}>
+                        {opt}
+                      </option>
+                    ))}
+                  </select>
+                </div>
               </div>
-            </div>
 
-            <div>
-              <label
-                htmlFor="rec-score"
-                className="block text-xs font-semibold text-slate-700 dark:text-slate-300"
-              >
-                Tính Solving Skill
-              </label>
-              <select
-                id="rec-score"
-                value={ssScore}
-                onChange={(e) => setSsScore(e.target.value)}
-                className={`mt-1.5 ${inputClass}`}
-              >
-                {scoreList.map((opt) => (
-                  <option key={opt} value={opt}>
-                    {opt}
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
+              {/* Row 2: Dịch vụ */}
+              <div>
+                <label
+                  htmlFor="rec-service"
+                  className="block text-xs font-semibold text-slate-700 dark:text-slate-300"
+                >
+                  Dịch vụ
+                </label>
+                <select
+                  id="rec-service"
+                  value={service}
+                  onChange={(e) => setService(e.target.value)}
+                  className={`mt-1.5 ${inputClass}`}
+                >
+                  {serviceList.map((opt) => (
+                    <option key={opt} value={opt}>
+                      {opt}
+                    </option>
+                  ))}
+                </select>
+              </div>
 
-          {/* Row 2: Dịch vụ */}
-          <div>
-            <label
-              htmlFor="rec-service"
-              className="block text-xs font-semibold text-slate-700 dark:text-slate-300"
-            >
-              Dịch vụ
-            </label>
-            <select
-              id="rec-service"
-              value={service}
-              onChange={(e) => setService(e.target.value)}
-              className={`mt-1.5 ${inputClass}`}
-            >
-              {serviceList.map((opt) => (
-                <option key={opt} value={opt}>
-                  {opt}
-                </option>
-              ))}
-            </select>
-          </div>
+              {/* Row 3: Vấn đề */}
+              <div>
+                <label
+                  htmlFor="record-title"
+                  className="block text-xs font-semibold text-slate-700 dark:text-slate-300"
+                >
+                  Vấn đề <span className="text-rose-500">*</span>
+                </label>
+                <div className="relative mt-1.5">
+                  <input
+                    id="record-title"
+                    type="text"
+                    required
+                    maxLength={250}
+                    value={title}
+                    onChange={(e) => setTitle(e.target.value)}
+                    placeholder="VD: Kết nối POS và Clover..."
+                    className={`${inputClass} pr-9`}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => handlePasteField(setTitle)}
+                    title="Dán từ clipboard"
+                    className="absolute right-2 top-1/2 -translate-y-1/2 rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-indigo-600 dark:hover:bg-slate-700 dark:hover:text-indigo-400"
+                  >
+                    <ClipboardPaste className="h-4 w-4" />
+                  </button>
+                </div>
+              </div>
 
-          {/* Row 3: Vấn đề */}
-          <div>
-            <label
-              htmlFor="record-title"
-              className="block text-xs font-semibold text-slate-700 dark:text-slate-300"
-            >
-              Vấn đề <span className="text-rose-500">*</span>
-            </label>
-            <div className="relative mt-1.5">
-              <input
-                id="record-title"
-                type="text"
-                required
-                maxLength={250}
-                value={title}
-                onChange={(e) => setTitle(e.target.value)}
-                placeholder="VD: Kết nối POS và Clover..."
-                className={`${inputClass} pr-9`}
-              />
-              <button
-                type="button"
-                onClick={() => handlePasteField(setTitle)}
-                title="Dán từ clipboard"
-                className="absolute right-2 top-1/2 -translate-y-1/2 rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-indigo-600 dark:hover:bg-slate-700 dark:hover:text-indigo-400"
-              >
-                <ClipboardPaste className="h-4 w-4" />
-              </button>
-            </div>
-          </div>
+              {/* Row 4: Ticket tài liệu */}
+              <div>
+                <label
+                  htmlFor="rec-ticket-url"
+                  className="block text-xs font-semibold text-slate-700 dark:text-slate-300"
+                >
+                  Ticket tài liệu
+                </label>
+                <div className="relative mt-1.5">
+                  <input
+                    id="rec-ticket-url"
+                    type="text"
+                    value={ticketUrl}
+                    onChange={(e) => setTicketUrl(e.target.value)}
+                    placeholder="https://crm.fastboy.dev/tickets/detail/1553641"
+                    className={`${inputClass} pr-9`}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => handlePasteField(setTicketUrl)}
+                    title="Dán link từ clipboard"
+                    className="absolute right-2 top-1/2 -translate-y-1/2 rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-indigo-600 dark:hover:bg-slate-700 dark:hover:text-indigo-400"
+                  >
+                    <ClipboardPaste className="h-4 w-4" />
+                  </button>
+                </div>
+              </div>
+            </>
+          ) : (
+            <>
+              {/* Document / Video Clip fields: Tên Tài liệu | Link tài liệu | Ticket tài liệu */}
+              <div>
+                <label
+                  htmlFor="record-title"
+                  className="block text-xs font-semibold text-slate-700 dark:text-slate-300"
+                >
+                  {category === 'Video Clip' ? 'Tên Video Clip' : 'Tên Tài liệu'}{' '}
+                  <span className="text-rose-500">*</span>
+                </label>
+                <div className="relative mt-1.5">
+                  <input
+                    id="record-title"
+                    type="text"
+                    required
+                    maxLength={250}
+                    value={title}
+                    onChange={(e) => setTitle(e.target.value)}
+                    placeholder={
+                      category === 'Video Clip'
+                        ? 'VD: ➕ Video Demo Volt POS'
+                        : 'VD: ➕ Lot Management hoặc ➖ Nhập kho theo Lot'
+                    }
+                    className={`${inputClass} pr-9`}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => handlePasteField(setTitle)}
+                    title="Dán từ clipboard"
+                    className="absolute right-2 top-1/2 -translate-y-1/2 rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-indigo-600 dark:hover:bg-slate-700 dark:hover:text-indigo-400"
+                  >
+                    <ClipboardPaste className="h-4 w-4" />
+                  </button>
+                </div>
+              </div>
 
-          {/* Row 4: Ticket tài liệu */}
-          <div>
-            <label
-              htmlFor="rec-ticket-url"
-              className="block text-xs font-semibold text-slate-700 dark:text-slate-300"
-            >
-              Ticket tài liệu / Link Doc / Video Clip
-            </label>
-            <div className="relative mt-1.5">
-              <input
-                id="rec-ticket-url"
-                type="text"
-                value={ticketUrl}
-                onChange={(e) => setTicketUrl(e.target.value)}
-                placeholder="https://crm.fastboy.dev/tickets/detail/1553641"
-                className={`${inputClass} pr-9`}
-              />
-              <button
-                type="button"
-                onClick={() => handlePasteField(setTicketUrl)}
-                title="Dán link từ clipboard"
-                className="absolute right-2 top-1/2 -translate-y-1/2 rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-indigo-600 dark:hover:bg-slate-700 dark:hover:text-indigo-400"
-              >
-                <ClipboardPaste className="h-4 w-4" />
-              </button>
-            </div>
-          </div>
+              <div>
+                <label
+                  htmlFor="rec-doc-url"
+                  className="block text-xs font-semibold text-slate-700 dark:text-slate-300"
+                >
+                  {category === 'Video Clip' ? 'Link Video Clip' : 'Link tài liệu'}
+                </label>
+                <div className="relative mt-1.5">
+                  <input
+                    id="rec-doc-url"
+                    type="text"
+                    value={docUrl}
+                    onChange={(e) => setDocUrl(e.target.value)}
+                    placeholder={
+                      category === 'Video Clip'
+                        ? 'https://canva.link/...'
+                        : 'https://docs.google.com/document/d/...'
+                    }
+                    className={`${inputClass} pr-9`}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => handlePasteField(setDocUrl)}
+                    title="Dán link từ clipboard"
+                    className="absolute right-2 top-1/2 -translate-y-1/2 rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-indigo-600 dark:hover:bg-slate-700 dark:hover:text-indigo-400"
+                  >
+                    <ClipboardPaste className="h-4 w-4" />
+                  </button>
+                </div>
+              </div>
+
+              <div>
+                <label
+                  htmlFor="rec-ticket-url"
+                  className="block text-xs font-semibold text-slate-700 dark:text-slate-300"
+                >
+                  Ticket tài liệu{' '}
+                  <span className="font-normal text-slate-400 dark:text-slate-500">
+                    (không bắt buộc)
+                  </span>
+                </label>
+                <div className="relative mt-1.5">
+                  <input
+                    id="rec-ticket-url"
+                    type="text"
+                    value={ticketUrl}
+                    onChange={(e) => setTicketUrl(e.target.value)}
+                    placeholder="https://crm.fastboy.dev/tickets/detail/..."
+                    className={`${inputClass} pr-9`}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => handlePasteField(setTicketUrl)}
+                    title="Dán link từ clipboard"
+                    className="absolute right-2 top-1/2 -translate-y-1/2 rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-indigo-600 dark:hover:bg-slate-700 dark:hover:text-indigo-400"
+                  >
+                    <ClipboardPaste className="h-4 w-4" />
+                  </button>
+                </div>
+              </div>
+            </>
+          )}
 
           {/* Row 5: Leader phản hồi + Đã Solve Ticket */}
           <div>

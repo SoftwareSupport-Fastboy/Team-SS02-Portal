@@ -83,7 +83,11 @@ export function RecordDetailModal({
 
         <div className="space-y-5 p-6">
           {/* Structured Metadata Grid */}
-          {(record.criteria || record.service || record.ss_score || record.ticket_url) && (
+          {(record.criteria ||
+            record.service ||
+            record.ss_score ||
+            record.doc_url ||
+            record.ticket_url) && (
             <div className="grid grid-cols-1 gap-3 rounded-xl border border-slate-200/80 bg-slate-50/70 p-4 text-xs sm:grid-cols-3 dark:border-slate-800 dark:bg-slate-800/40">
               {record.criteria && (
                 <div>
@@ -104,15 +108,35 @@ export function RecordDetailModal({
               {record.ss_score && (
                 <div>
                   <span className="block text-slate-400 dark:text-slate-500">
-                    Tính Solving Skill
+                    Loại Solving Skill
                   </span>
                   <span className="mt-0.5 block font-semibold text-indigo-600 dark:text-indigo-400">
                     {record.ss_score}
                   </span>
                 </div>
               )}
+              {record.doc_url && (
+                <div className="border-t border-slate-200/70 pt-2.5 sm:col-span-3 dark:border-slate-700/70">
+                  <span className="block text-slate-400 dark:text-slate-500">
+                    {record.category === 'Video Clip' ? 'Link Video Clip' : 'Link tài liệu'}
+                  </span>
+                  <a
+                    href={
+                      /^https?:\/\//i.test(record.doc_url)
+                        ? record.doc_url
+                        : `https://${record.doc_url}`
+                    }
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="mt-0.5 inline-flex items-center gap-1 break-all font-medium text-indigo-600 hover:underline dark:text-indigo-400"
+                  >
+                    <span>{record.doc_url}</span>
+                    <ExternalLink className="h-3.5 w-3.5 shrink-0" />
+                  </a>
+                </div>
+              )}
               {record.ticket_url && (
-                <div className="sm:col-span-3 border-t border-slate-200/70 pt-2.5 dark:border-slate-700/70">
+                <div className="border-t border-slate-200/70 pt-2.5 sm:col-span-3 dark:border-slate-700/70">
                   <span className="block text-slate-400 dark:text-slate-500">Ticket tài liệu</span>
                   <a
                     href={
@@ -122,7 +146,7 @@ export function RecordDetailModal({
                     }
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="mt-0.5 inline-flex items-center gap-1 break-all font-medium text-indigo-600 hover:underline dark:text-indigo-400"
+                    className="mt-0.5 inline-flex items-center gap-1 break-all font-medium text-sky-600 hover:underline dark:text-sky-400"
                   >
                     <span>{record.ticket_url}</span>
                     <ExternalLink className="h-3.5 w-3.5 shrink-0" />

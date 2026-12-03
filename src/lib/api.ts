@@ -127,6 +127,7 @@ export interface RecordInputPayload {
   ss_score?: string;
   service?: string;
   ticket_url?: string;
+  doc_url?: string;
   is_solved?: boolean;
   images?: string[];
   status?: RecordStatus;

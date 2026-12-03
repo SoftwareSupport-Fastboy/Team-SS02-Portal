@@ -575,6 +575,26 @@ export function RecordsDashboard({
                                   {rec.images.length}
                                 </span>
                               )}
+                              {rec.ss_score && rec.category === 'Solving Skill' && (
+                                <span className="inline-flex items-center rounded-md bg-violet-50 px-2 py-0.5 text-[11px] font-medium text-violet-700 dark:bg-violet-950/60 dark:text-violet-300">
+                                  {rec.ss_score}
+                                </span>
+                              )}
+                              {rec.doc_url && (
+                                <a
+                                  href={
+                                    /^https?:\/\//i.test(rec.doc_url)
+                                      ? rec.doc_url
+                                      : `https://${rec.doc_url}`
+                                  }
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="inline-flex items-center gap-0.5 rounded-md bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700 hover:underline dark:bg-emerald-950/60 dark:text-emerald-300"
+                                >
+                                  {rec.category === 'Video Clip' ? 'Xem Video' : 'Link tài liệu'}
+                                  <ExternalLink className="h-3 w-3" />
+                                </a>
+                              )}
                               {rec.ticket_url && (
                                 <a
                                   href={
@@ -745,6 +765,36 @@ export function RecordsDashboard({
                           <ImageIcon className="h-3 w-3" />
                           {rec.images.length}
                         </span>
+                      )}
+                      {rec.doc_url && (
+                        <a
+                          href={
+                            /^https?:\/\//i.test(rec.doc_url)
+                              ? rec.doc_url
+                              : `https://${rec.doc_url}`
+                          }
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-0.5 rounded-md bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700 hover:underline dark:bg-emerald-950/60 dark:text-emerald-300"
+                        >
+                          {rec.category === 'Video Clip' ? 'Video' : 'Doc'}
+                          <ExternalLink className="h-3 w-3" />
+                        </a>
+                      )}
+                      {rec.ticket_url && (
+                        <a
+                          href={
+                            /^https?:\/\//i.test(rec.ticket_url)
+                              ? rec.ticket_url
+                              : `https://${rec.ticket_url}`
+                          }
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-0.5 rounded-md bg-sky-50 px-2 py-0.5 text-[11px] font-semibold text-sky-700 hover:underline dark:bg-sky-950/60 dark:text-sky-300"
+                        >
+                          Ticket
+                          <ExternalLink className="h-3 w-3" />
+                        </a>
                       )}
                     </div>
                     <StatusBadge status={rec.status} />
