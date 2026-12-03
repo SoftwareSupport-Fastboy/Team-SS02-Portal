@@ -1,11 +1,20 @@
-import { Monitor, Sun, Moon, Check, Shield, Mail, User as UserIcon, Pencil } from 'lucide-react';
-import { isManagerOrAdmin, type User } from '../../shared/types';
+import { Monitor, Sun, Moon, Check, Shield, Mail, User as UserIcon, Pencil, Eye } from 'lucide-react';
+import {
+  getRoleLabel,
+  isManagerOrAdmin,
+  USER_ROLES,
+  type User,
+  type UserRole,
+} from '../../shared/types';
 import type { ThemeMode } from '../lib/theme';
 import { RoleBadge } from './Badges';
 import { getInitials } from '../lib/format';
 
 interface SettingsViewProps {
   user: User;
+  isRealAdmin?: boolean;
+  viewAsRole?: UserRole;
+  onViewAsChange?: (role: UserRole) => void;
   theme: ThemeMode;
   isDark: boolean;
   onThemeChange: (mode: ThemeMode) => void;
@@ -40,6 +49,9 @@ const THEME_OPTIONS: Array<{
 
 export function SettingsView({
   user,
+  isRealAdmin = false,
+  viewAsRole = 'Admin',
+  onViewAsChange,
   theme,
   isDark,
   onThemeChange,
@@ -57,6 +69,52 @@ export function SettingsView({
           Tùy chỉnh giao diện hiển thị và xem thông tin tài khoản nội bộ của bạn.
         </p>
       </div>
+
+      {/* Admin-only View-As Role Switcher */}
+      {isRealAdmin && onViewAsChange && (
+        <section className="rounded-2xl border border-indigo-200/80 bg-white p-5 shadow-xs sm:p-6 dark:border-indigo-900/60 dark:bg-slate-900">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="flex items-center gap-2 text-base font-semibold text-slate-900 dark:text-white">
+                <Eye className="h-4 w-4 text-indigo-600 dark:text-indigo-400" />
+                Chuyển giao diện xem thử (Chỉ dành cho Admin)
+              </h2>
+              <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+                Xem giao diện hệ thống dưới góc nhìn của Leader hoặc User để kiểm tra hiển thị và
+                phân quyền.
+              </p>
+            </div>
+            <RoleBadge role={viewAsRole} />
+          </div>
+
+          <div className="mt-4 grid grid-cols-3 gap-2.5">
+            {USER_ROLES.map((r) => {
+              const selected = viewAsRole === r;
+              return (
+                <button
+                  key={r}
+                  type="button"
+                  onClick={() => onViewAsChange(r)}
+                  className={`flex flex-col items-center justify-center rounded-xl border px-3 py-3 text-center transition-all ${
+                    selected
+                      ? 'border-indigo-500 bg-indigo-50/70 text-indigo-700 ring-2 ring-indigo-500/25 dark:border-indigo-400 dark:bg-indigo-950/60 dark:text-indigo-300'
+                      : 'border-slate-200 bg-slate-50/50 text-slate-700 hover:border-slate-300 hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-800/50 dark:text-slate-300 dark:hover:border-slate-700'
+                  }`}
+                >
+                  <span className="text-sm font-semibold">{getRoleLabel(r)}</span>
+                  <span className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
+                    {r === 'Admin'
+                      ? 'Toàn quyền gốc'
+                      : r === 'Leader'
+                        ? 'Giao diện Leader'
+                        : 'Giao diện User'}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </section>
+      )}
 
       {/* Appearance / Theme Card */}
       <section className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-xs sm:p-6 dark:border-slate-800 dark:bg-slate-900">

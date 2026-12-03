@@ -1,5 +1,11 @@
-import { useCallback, useEffect, useState } from 'react';
-import { isManagerOrAdmin, type AuthSessionResponse } from '../shared/types';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Eye, RotateCcw } from 'lucide-react';
+import {
+  getRoleLabel,
+  isManagerOrAdmin,
+  type AuthSessionResponse,
+  type UserRole,
+} from '../shared/types';
 import { api, ApiError, clearStoredIdToken, setStoredIdToken } from './lib/api';
 import {
   applyThemeToDocument,
@@ -27,6 +33,7 @@ export function App() {
   const [loggingOut, setLoggingOut] = useState(false);
 
   const [activeTab, setActiveTab] = useState<ActiveTab>('records');
+  const [viewAsRole, setViewAsRole] = useState<UserRole>('Admin');
   const [profileModalOpen, setProfileModalOpen] = useState(false);
   const [profileSaving, setProfileSaving] = useState(false);
   const [profileVersion, setProfileVersion] = useState(0);
@@ -108,11 +115,28 @@ export function App() {
     }
   }
 
+  const realUser = session?.user;
+  const isRealAdmin = realUser?.role === 'Admin';
+
+  const effectiveUser = useMemo(() => {
+    if (!realUser) return undefined;
+    if (!isRealAdmin || viewAsRole === 'Admin') return realUser;
+    return { ...realUser, role: viewAsRole };
+  }, [realUser, isRealAdmin, viewAsRole]);
+
+  const handleViewAsChange = useCallback((nextRole: UserRole) => {
+    setViewAsRole(nextRole);
+    if (!isManagerOrAdmin(nextRole)) {
+      setActiveTab((prev) => (prev === 'team' ? 'records' : prev));
+    }
+  }, []);
+
   async function handleLogout() {
     setLoggingOut(true);
     try {
       await api.logout();
       setActiveTab('records');
+      setViewAsRole('Admin');
       setLoginError(null);
       setSession({
         authenticated: false,
@@ -148,7 +172,7 @@ export function App() {
     );
   }
 
-  if (!session.authorized || !session.user) {
+  if (!session.authorized || !effectiveUser || !realUser) {
     return (
       <UnauthorizedScreen
         email={session.googleProfile?.email}
@@ -158,12 +182,37 @@ export function App() {
     );
   }
 
-  const canManageTeam = isManagerOrAdmin(session.user.role);
+  const canManageTeam = isManagerOrAdmin(effectiveUser.role);
+  const isPreviewingOtherRole = isRealAdmin && viewAsRole !== 'Admin';
 
   return (
     <div className="min-h-screen bg-slate-50 transition-colors dark:bg-slate-950">
+      {isPreviewingOtherRole && (
+        <div className="border-b border-amber-200 bg-amber-50 px-4 py-2 text-xs text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/70 dark:text-amber-200">
+          <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2 sm:px-2 lg:px-4">
+            <span className="inline-flex items-center gap-1.5 font-medium">
+              <Eye className="h-3.5 w-3.5 shrink-0 text-amber-600 dark:text-amber-400" />
+              Đang xem thử giao diện dưới quyền{' '}
+              <strong className="font-bold">{getRoleLabel(viewAsRole)}</strong> (tài khoản gốc vẫn
+              là Admin).
+            </span>
+            <button
+              type="button"
+              onClick={() => handleViewAsChange('Admin')}
+              className="inline-flex items-center gap-1 rounded-lg bg-amber-600 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-amber-700"
+            >
+              <RotateCcw className="h-3 w-3" />
+              Quay lại Admin
+            </button>
+          </div>
+        </div>
+      )}
+
       <Header
-        user={session.user}
+        user={effectiveUser}
+        isRealAdmin={isRealAdmin}
+        viewAsRole={viewAsRole}
+        onViewAsChange={handleViewAsChange}
         activeTab={activeTab}
         onTabChange={setActiveTab}
         onEditProfile={() => setProfileModalOpen(true)}
@@ -174,7 +223,10 @@ export function App() {
       <main className="mx-auto max-w-7xl px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
         {activeTab === 'settings' ? (
           <SettingsView
-            user={session.user}
+            user={effectiveUser}
+            isRealAdmin={isRealAdmin}
+            viewAsRole={viewAsRole}
+            onViewAsChange={handleViewAsChange}
             theme={theme}
             isDark={isDark}
             onThemeChange={setTheme}
@@ -183,7 +235,7 @@ export function App() {
         ) : activeTab === 'team' && canManageTeam ? (
           <TeamManagement
             key={`team-${profileVersion}`}
-            currentUser={session.user}
+            currentUser={effectiveUser}
             onNotify={pushToast}
             onSessionExpired={refreshSession}
             onCurrentUserUpdated={refreshSession}
@@ -191,7 +243,7 @@ export function App() {
         ) : (
           <RecordsDashboard
             key={`records-${profileVersion}`}
-            user={session.user}
+            user={effectiveUser}
             onNotify={pushToast}
             onSessionExpired={refreshSession}
           />
@@ -200,7 +252,7 @@ export function App() {
 
       <ProfileEditModal
         open={profileModalOpen}
-        user={session.user}
+        user={realUser}
         submitting={profileSaving}
         onSubmit={handleUpdateProfileName}
         onClose={() => setProfileModalOpen(false)}

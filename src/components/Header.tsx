@@ -1,5 +1,11 @@
-import { LogOut, LayoutDashboard, Users, Settings, Pencil } from 'lucide-react';
-import { isManagerOrAdmin, type User } from '../../shared/types';
+import { LogOut, LayoutDashboard, Users, Settings, Pencil, Eye } from 'lucide-react';
+import {
+  getRoleLabel,
+  isManagerOrAdmin,
+  USER_ROLES,
+  type User,
+  type UserRole,
+} from '../../shared/types';
 import { RoleBadge } from './Badges';
 import { BrandLogo } from './BrandLogo';
 import { getInitials } from '../lib/format';
@@ -8,6 +14,9 @@ export type ActiveTab = 'records' | 'team' | 'settings';
 
 interface HeaderProps {
   user: User;
+  isRealAdmin?: boolean;
+  viewAsRole?: UserRole;
+  onViewAsChange?: (role: UserRole) => void;
   activeTab: ActiveTab;
   onTabChange: (tab: ActiveTab) => void;
   onEditProfile: () => void;
@@ -17,6 +26,9 @@ interface HeaderProps {
 
 export function Header({
   user,
+  isRealAdmin = false,
+  viewAsRole = 'Admin',
+  onViewAsChange,
   activeTab,
   onTabChange,
   onEditProfile,
@@ -72,8 +84,33 @@ export function Header({
             </nav>
           </div>
 
-          {/* User Info (clickable to edit name) & Logout */}
+          {/* Admin View-As Switcher + User Info + Logout */}
           <div className="flex shrink-0 items-center gap-2 sm:gap-2.5">
+            {isRealAdmin && onViewAsChange && (
+              <div
+                title="Chuyển nhanh giao diện theo vai trò"
+                className="hidden items-center gap-1 rounded-xl border border-slate-200/80 bg-slate-50/80 px-2 py-1 xl:flex dark:border-slate-700 dark:bg-slate-800/80"
+              >
+                <Eye className="h-3.5 w-3.5 shrink-0 text-indigo-500 dark:text-indigo-400" />
+                <select
+                  aria-label="Chuyển giao diện vai trò"
+                  value={viewAsRole}
+                  onChange={(e) => onViewAsChange(e.target.value as UserRole)}
+                  className="bg-transparent text-xs font-semibold text-slate-700 focus:outline-none dark:text-slate-200"
+                >
+                  {USER_ROLES.map((r) => (
+                    <option
+                      key={r}
+                      value={r}
+                      className="bg-white text-slate-900 dark:bg-slate-900 dark:text-slate-100"
+                    >
+                      {getRoleLabel(r)}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+
             <button
               type="button"
               onClick={onEditProfile}

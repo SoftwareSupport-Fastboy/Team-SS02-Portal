@@ -97,13 +97,28 @@ export function RecordsDashboard({
           search: debouncedSearch || undefined,
           category: categoryFilter || undefined,
           status: statusFilter || undefined,
-          createdBy: creatorFilter || undefined,
+          createdBy: isReviewer ? creatorFilter || undefined : undefined,
           dateFrom: dateFrom || undefined,
           dateTo: dateTo || undefined,
         });
-        setRecords(res.records);
-        setStats(res.stats);
-        setCreators(res.creators);
+        if (isReviewer) {
+          setRecords(res.records);
+          setStats(res.stats);
+          setCreators(res.creators);
+        } else {
+          // Ensures Admin previewing as "User" sees the exact isolated User view & stats
+          const ownRecords = res.records.filter(
+            (r) => r.created_by_email.toLowerCase() === user.email.toLowerCase()
+          );
+          setRecords(ownRecords);
+          setStats({
+            total: ownRecords.length,
+            pending: ownRecords.filter((r) => r.status === 'Pending').length,
+            approved: ownRecords.filter((r) => r.status === 'Approved').length,
+            denied: ownRecords.filter((r) => r.status === 'Denied').length,
+          });
+          setCreators([{ name: user.name, email: user.email }]);
+        }
       } catch (err) {
         if (err instanceof ApiError && (err.status === 401 || err.code === 'NOT_WHITELISTED')) {
           onSessionExpired();
@@ -122,6 +137,9 @@ export function RecordsDashboard({
       creatorFilter,
       dateFrom,
       dateTo,
+      isReviewer,
+      user.email,
+      user.name,
       onNotify,
       onSessionExpired,
     ]
