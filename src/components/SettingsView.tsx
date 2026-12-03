@@ -227,7 +227,7 @@ export function SettingsView({
               <p className="mt-0.5 text-slate-500 dark:text-slate-400">
                 {canManage
                   ? 'Được phép thêm nhân viên mới, thay đổi Role và xóa khỏi Whitelist.'
-                  : 'Chỉ Manager và Admin mới có quyền quản lý danh sách nhân sự.'}
+                  : 'Chỉ Leader và Admin mới có quyền quản lý danh sách nhân sự.'}
               </p>
             </div>
           </div>

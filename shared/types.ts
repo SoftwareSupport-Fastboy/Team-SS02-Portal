@@ -1,8 +1,18 @@
-export type UserRole = 'Admin' | 'Manager' | 'Member';
+export type UserRole = 'Admin' | 'Leader' | 'User';
 
 export type RecordStatus = 'Pending' | 'Approved' | 'Denied';
 
-export const USER_ROLES: UserRole[] = ['Admin', 'Manager', 'Member'];
+export const USER_ROLES: UserRole[] = ['Admin', 'Leader', 'User'];
+
+export const ROLE_LABELS: Record<UserRole, string> = {
+  Admin: 'Admin',
+  Leader: 'Leader',
+  User: 'User',
+};
+
+export function getRoleLabel(role: UserRole): string {
+  return ROLE_LABELS[role] ?? role;
+}
 
 export const RECORD_STATUSES: RecordStatus[] = ['Pending', 'Approved', 'Denied'];
 
@@ -61,8 +71,8 @@ export interface AuthSessionResponse {
   oauthMode: 'google' | 'dev_simulator';
 }
 
-export function isManagerOrAdmin(role?: UserRole | null): boolean {
-  return role === 'Admin' || role === 'Manager';
+export function isManagerOrAdmin(role?: UserRole | string | null): boolean {
+  return role === 'Admin' || role === 'Leader' || role === 'Manager';
 }
 
 export function canEditOrDeleteRecord(

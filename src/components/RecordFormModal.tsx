@@ -187,7 +187,7 @@ export function RecordFormModal({
                   htmlFor="record-status"
                   className="block text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400"
                 >
-                  Trạng thái duyệt (Manager / Admin)
+                  Trạng thái duyệt (Leader / Admin)
                 </label>
                 <select
                   id="record-status"

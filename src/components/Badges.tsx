@@ -1,12 +1,12 @@
-import type { RecordStatus, UserRole } from '../../shared/types';
+import { getRoleLabel, type RecordStatus, type UserRole } from '../../shared/types';
 
 export function RoleBadge({ role }: { role: UserRole }) {
   const styles: Record<UserRole, string> = {
     Admin:
       'bg-violet-50 text-violet-700 ring-violet-200 dark:bg-violet-950/70 dark:text-violet-300 dark:ring-violet-800/80',
-    Manager:
+    Leader:
       'bg-sky-50 text-sky-700 ring-sky-200 dark:bg-sky-950/70 dark:text-sky-300 dark:ring-sky-800/80',
-    Member:
+    User:
       'bg-slate-100 text-slate-700 ring-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:ring-slate-700',
   };
 
@@ -14,7 +14,7 @@ export function RoleBadge({ role }: { role: UserRole }) {
     <span
       className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold ring-1 ring-inset ${styles[role]}`}
     >
-      {role}
+      {getRoleLabel(role)}
     </span>
   );
 }

@@ -24,7 +24,7 @@ export function UnauthorizedScreen({
 
         <p className="mt-3 text-sm leading-relaxed text-slate-600 dark:text-slate-400">
           Tài khoản của bạn chưa được cấp quyền truy cập hệ thống nội bộ. Vui lòng liên hệ Admin hoặc
-          Manager.
+          Leader.
         </p>
 
         {email && (

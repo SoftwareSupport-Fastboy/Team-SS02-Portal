@@ -1,6 +1,15 @@
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
-import { UserPlus, Pencil, Trash2, X, Shield, Users as UsersIcon, Mail } from 'lucide-react';
-import { USER_ROLES, type User, type UserRole } from '../../shared/types';
+import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+import {
+  UserPlus,
+  Pencil,
+  Trash2,
+  X,
+  Shield,
+  Users as UsersIcon,
+  Mail,
+  FilterX,
+} from 'lucide-react';
+import { getRoleLabel, USER_ROLES, type User, type UserRole } from '../../shared/types';
 import { api, ApiError } from '../lib/api';
 import { RoleBadge } from './Badges';
 import { formatShortDate, getInitials } from '../lib/format';
@@ -21,16 +30,15 @@ export function TeamManagement({
 }: TeamManagementProps) {
   const [users, setUsers] = useState<User[]>([]);
   const [loading, setLoading] = useState(true);
+  const [roleFilter, setRoleFilter] = useState<UserRole | ''>('');
 
   const [modalOpen, setModalOpen] = useState(false);
   const [editingUser, setEditingUser] = useState<User | null>(null);
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
-  const [role, setRole] = useState<UserRole>('Member');
+  const [role, setRole] = useState<UserRole>('User');
   const [formError, setFormError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
-
-  const [updatingRoleId, setUpdatingRoleId] = useState<string | null>(null);
 
   const [deletingUser, setDeletingUser] = useState<User | null>(null);
   const [deleteLoading, setDeleteLoading] = useState(false);
@@ -59,7 +67,7 @@ export function TeamManagement({
     setEditingUser(null);
     setName('');
     setEmail('');
-    setRole('Member');
+    setRole('User');
     setFormError(null);
     setModalOpen(true);
   }
@@ -114,27 +122,6 @@ export function TeamManagement({
     }
   }
 
-  async function handleInlineRoleChange(target: User, nextRole: UserRole) {
-    if (target.role === nextRole) return;
-    setUpdatingRoleId(target.id);
-    try {
-      await api.updateUser(target.id, { role: nextRole });
-      onNotify('success', `Đã đổi vai trò của ${target.name} sang ${nextRole}.`);
-      await fetchUsers();
-      if (target.id === currentUser.id) {
-        onCurrentUserUpdated();
-      }
-    } catch (err) {
-      if (err instanceof ApiError && (err.status === 401 || err.code === 'NOT_WHITELISTED')) {
-        onSessionExpired();
-        return;
-      }
-      onNotify('error', err instanceof Error ? err.message : 'Không thể cập nhật vai trò.');
-    } finally {
-      setUpdatingRoleId(null);
-    }
-  }
-
   async function handleConfirmDelete() {
     if (!deletingUser) return;
     setDeleteLoading(true);
@@ -155,8 +142,43 @@ export function TeamManagement({
   }
 
   const adminCount = users.filter((u) => u.role === 'Admin').length;
-  const managerCount = users.filter((u) => u.role === 'Manager').length;
-  const memberCount = users.filter((u) => u.role === 'Member').length;
+  const leaderCount = users.filter((u) => u.role === 'Leader').length;
+  const userCount = users.filter((u) => u.role === 'User').length;
+
+  const filteredUsers = useMemo(
+    () => (roleFilter ? users.filter((u) => u.role === roleFilter) : users),
+    [users, roleFilter]
+  );
+
+  const roleCards: Array<{
+    role: UserRole;
+    label: string;
+    count: number;
+    countClass: string;
+    activeClass: string;
+  }> = [
+    {
+      role: 'Admin',
+      label: 'Admin',
+      count: adminCount,
+      countClass: 'text-violet-700 dark:text-violet-400',
+      activeClass: 'border-violet-400 ring-2 ring-violet-500/40 dark:border-violet-500',
+    },
+    {
+      role: 'Leader',
+      label: 'Leader',
+      count: leaderCount,
+      countClass: 'text-sky-700 dark:text-sky-400',
+      activeClass: 'border-sky-400 ring-2 ring-sky-500/40 dark:border-sky-500',
+    },
+    {
+      role: 'User',
+      label: 'User',
+      count: userCount,
+      countClass: 'text-slate-800 dark:text-slate-100',
+      activeClass: 'border-indigo-400 ring-2 ring-indigo-500/40 dark:border-indigo-500',
+    },
+  ];
 
   return (
     <div className="space-y-6">
@@ -180,24 +202,50 @@ export function TeamManagement({
         </button>
       </div>
 
-      {/* Role Summary Pills */}
-      <div className="grid grid-cols-3 gap-3 sm:max-w-lg">
-        <div className="rounded-2xl border border-slate-200/80 bg-white p-3.5 shadow-xs dark:border-slate-800 dark:bg-slate-900">
-          <span className="text-xs font-medium text-slate-500 dark:text-slate-400">Admin</span>
-          <p className="mt-1 text-2xl font-bold text-violet-700 dark:text-violet-400">
-            {adminCount}
-          </p>
+      {/* Clickable Role Filter Cards */}
+      <div className="space-y-3">
+        <div className="grid grid-cols-3 gap-3 sm:max-w-lg">
+          {roleCards.map((card) => {
+            const isSelected = roleFilter === card.role;
+            return (
+              <button
+                key={card.role}
+                type="button"
+                onClick={() => setRoleFilter((prev) => (prev === card.role ? '' : card.role))}
+                className={`rounded-2xl border bg-white p-3.5 text-left shadow-xs transition-all hover:shadow-md dark:bg-slate-900 ${
+                  isSelected
+                    ? card.activeClass
+                    : 'border-slate-200/80 hover:border-slate-300 dark:border-slate-800 dark:hover:border-slate-700'
+                }`}
+              >
+                <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
+                  {card.label}
+                </span>
+                <p className={`mt-1 text-2xl font-bold ${card.countClass}`}>{card.count}</p>
+              </button>
+            );
+          })}
         </div>
-        <div className="rounded-2xl border border-slate-200/80 bg-white p-3.5 shadow-xs dark:border-slate-800 dark:bg-slate-900">
-          <span className="text-xs font-medium text-slate-500 dark:text-slate-400">Manager</span>
-          <p className="mt-1 text-2xl font-bold text-sky-700 dark:text-sky-400">{managerCount}</p>
-        </div>
-        <div className="rounded-2xl border border-slate-200/80 bg-white p-3.5 shadow-xs dark:border-slate-800 dark:bg-slate-900">
-          <span className="text-xs font-medium text-slate-500 dark:text-slate-400">Member</span>
-          <p className="mt-1 text-2xl font-bold text-slate-800 dark:text-slate-100">
-            {memberCount}
-          </p>
-        </div>
+
+        {roleFilter && (
+          <div className="flex items-center gap-3 text-xs text-slate-500 dark:text-slate-400">
+            <span>
+              Đang lọc theo vai trò:{' '}
+              <strong className="text-slate-800 dark:text-slate-100">
+                {getRoleLabel(roleFilter)}
+              </strong>{' '}
+              ({filteredUsers.length} thành viên)
+            </span>
+            <button
+              type="button"
+              onClick={() => setRoleFilter('')}
+              className="inline-flex items-center gap-1 font-semibold text-indigo-600 hover:text-indigo-700 dark:text-indigo-400 dark:hover:text-indigo-300"
+            >
+              <FilterX className="h-3.5 w-3.5" />
+              Xem tất cả
+            </button>
+          </div>
+        )}
       </div>
 
       {loading ? (
@@ -206,6 +254,21 @@ export function TeamManagement({
           <p className="mt-3 text-sm text-slate-500 dark:text-slate-400">
             Đang tải danh sách nhân sự...
           </p>
+        </div>
+      ) : filteredUsers.length === 0 ? (
+        <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-10 text-center dark:border-slate-700 dark:bg-slate-900">
+          <UsersIcon className="mx-auto h-9 w-9 text-slate-300 dark:text-slate-600" />
+          <p className="mt-3 text-sm font-medium text-slate-700 dark:text-slate-200">
+            Không có nhân sự nào thuộc vai trò {roleFilter ? getRoleLabel(roleFilter) : ''}.
+          </p>
+          <button
+            type="button"
+            onClick={() => setRoleFilter('')}
+            className="mt-3 inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+          >
+            <FilterX className="h-3.5 w-3.5" />
+            Xem tất cả nhân sự
+          </button>
         </div>
       ) : (
         <>
@@ -232,7 +295,7 @@ export function TeamManagement({
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 bg-white dark:divide-slate-800/80 dark:bg-slate-900">
-                {users.map((u) => {
+                {filteredUsers.map((u) => {
                   const isSelf = u.id === currentUser.id;
                   return (
                     <tr
@@ -273,22 +336,7 @@ export function TeamManagement({
                       </td>
 
                       <td className="whitespace-nowrap px-4 py-3.5">
-                        <div className="flex items-center gap-2">
-                          <select
-                            aria-label={`Đổi vai trò cho ${u.name}`}
-                            value={u.role}
-                            disabled={updatingRoleId === u.id}
-                            onChange={(e) => handleInlineRoleChange(u, e.target.value as UserRole)}
-                            className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 focus:outline-none disabled:opacity-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
-                          >
-                            {USER_ROLES.map((r) => (
-                              <option key={r} value={r}>
-                                {r}
-                              </option>
-                            ))}
-                          </select>
-                          <RoleBadge role={u.role} />
-                        </div>
+                        <RoleBadge role={u.role} />
                       </td>
 
                       <td className="whitespace-nowrap px-4 py-3.5 text-xs text-slate-500 dark:text-slate-400">
@@ -329,7 +377,7 @@ export function TeamManagement({
 
           {/* Mobile Cards */}
           <div className="space-y-3 md:hidden">
-            {users.map((u) => {
+            {filteredUsers.map((u) => {
               const isSelf = u.id === currentUser.id;
               return (
                 <div
@@ -338,9 +386,18 @@ export function TeamManagement({
                 >
                   <div className="flex items-start justify-between gap-3">
                     <div className="flex min-w-0 items-center gap-3">
-                      <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-indigo-50 text-xs font-semibold text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300">
-                        {getInitials(u.name)}
-                      </div>
+                      {u.avatar_url ? (
+                        <img
+                          src={u.avatar_url}
+                          alt={u.name}
+                          className="h-10 w-10 rounded-full object-cover"
+                          referrerPolicy="no-referrer"
+                        />
+                      ) : (
+                        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-indigo-50 text-xs font-semibold text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300">
+                          {getInitials(u.name)}
+                        </div>
+                      )}
                       <div className="min-w-0">
                         <div className="flex items-center gap-1.5">
                           <p className="truncate text-sm font-semibold text-slate-900 dark:text-white">
@@ -361,19 +418,9 @@ export function TeamManagement({
                   </div>
 
                   <div className="mt-3 flex items-center justify-between gap-2 border-t border-slate-100 pt-3 dark:border-slate-800">
-                    <select
-                      aria-label={`Đổi vai trò cho ${u.name}`}
-                      value={u.role}
-                      disabled={updatingRoleId === u.id}
-                      onChange={(e) => handleInlineRoleChange(u, e.target.value as UserRole)}
-                      className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
-                    >
-                      {USER_ROLES.map((r) => (
-                        <option key={r} value={r}>
-                          {r}
-                        </option>
-                      ))}
-                    </select>
+                    <span className="text-xs text-slate-400 dark:text-slate-500">
+                      Thêm: {formatShortDate(u.created_at)}
+                    </span>
 
                     <div className="flex items-center gap-2">
                       <button
@@ -488,13 +535,13 @@ export function TeamManagement({
                   >
                     {USER_ROLES.map((r) => (
                       <option key={r} value={r}>
-                        {r}
+                        {getRoleLabel(r)}
                       </option>
                     ))}
                   </select>
                 </div>
                 <p className="mt-1.5 text-xs text-slate-400 dark:text-slate-500">
-                  Admin & Manager có quyền duyệt dữ liệu và quản lý danh sách nhân sự.
+                  Admin & Leader có quyền duyệt dữ liệu và quản lý danh sách nhân sự.
                 </p>
               </div>
 
