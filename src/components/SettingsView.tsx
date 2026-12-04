@@ -1,7 +1,17 @@
-import { Monitor, Sun, Moon, Check, Shield, Mail, User as UserIcon, Pencil, Eye } from 'lucide-react';
+import {
+  Monitor,
+  Sun,
+  Moon,
+  Check,
+  Shield,
+  Mail,
+  User as UserIcon,
+  Pencil,
+  Eye,
+  MessageSquareText,
+} from 'lucide-react';
 import {
   getRoleLabel,
-  isManagerOrAdmin,
   USER_ROLES,
   type User,
   type UserRole,
@@ -57,7 +67,55 @@ export function SettingsView({
   onThemeChange,
   onEditProfile,
 }: SettingsViewProps) {
-  const canManage = isManagerOrAdmin(user.role);
+  const rolePermissions: Array<{
+    title: string;
+    description: string;
+    icon: typeof Shield;
+  }> =
+    user.role === 'Admin'
+      ? [
+          {
+            title: 'Toàn quyền dữ liệu & Góp ý',
+            description:
+              'Xem, lọc, tạo, sửa, xóa, duyệt (Approve / Deny) mọi bản ghi, gom Solving Skill 10/10 và phản hồi góp ý nâng cấp website.',
+            icon: Shield,
+          },
+          {
+            title: 'Quản lý nhân sự & Hệ thống',
+            description:
+              'Thêm, sửa, phân quyền (Admin, Leader, User), xóa tài khoản trong Whitelist và chuyển giao diện xem thử theo từng vai trò.',
+            icon: UserIcon,
+          },
+        ]
+      : user.role === 'Leader'
+        ? [
+            {
+              title: 'Quyền hạn dữ liệu',
+              description:
+                'Xem, lọc, tạo, sửa, xóa và duyệt (Approve / Deny) các bản ghi đang Pending của toàn bộ thành viên, đồng thời hỗ trợ gom Solving Skill 10/10.',
+              icon: Shield,
+            },
+            {
+              title: 'Quản lý nhân sự',
+              description:
+                'Thêm nhân sự mới, chỉnh sửa thông tin, phân quyền (Leader / User) và xóa tài khoản khỏi danh sách Whitelist.',
+              icon: UserIcon,
+            },
+          ]
+        : [
+            {
+              title: 'Duyệt Doc / Clip / SS',
+              description:
+                'Gửi yêu cầu mới (mặc định Pending), theo dõi tiến độ duyệt của bản thân, sửa/xóa khi đang Pending, tạo lại mục bị từ chối và gom Solving Skill khi đủ 10/10.',
+              icon: Shield,
+            },
+            {
+              title: 'Góp ý & Cá nhân hóa',
+              description:
+                'Gửi góp ý sửa lỗi / nâng cấp website (kèm ảnh minh họa), theo dõi phản hồi và tùy chỉnh tên hiển thị, giao diện cá nhân.',
+              icon: MessageSquareText,
+            },
+          ];
 
   return (
     <div className="w-full space-y-6">
@@ -268,28 +326,23 @@ export function SettingsView({
         </div>
 
         <div className="mt-5 grid grid-cols-1 gap-3 border-t border-slate-100 pt-4 text-xs sm:grid-cols-2 dark:border-slate-800">
-          <div className="flex items-start gap-2.5 rounded-xl bg-slate-50 p-3 dark:bg-slate-800/60">
-            <Shield className="mt-0.5 h-4 w-4 shrink-0 text-indigo-600 dark:text-indigo-400" />
-            <div>
-              <p className="font-semibold text-slate-800 dark:text-slate-200">Quyền hạn dữ liệu</p>
-              <p className="mt-0.5 text-slate-500 dark:text-slate-400">
-                {canManage
-                  ? 'Toàn quyền xem, lọc, tạo, sửa, xóa và duyệt (Approve / Deny) mọi bản ghi.'
-                  : 'Chỉ xem được dữ liệu do chính mình tạo, tạo mới và sửa/xóa khi đang Pending.'}
-              </p>
-            </div>
-          </div>
-          <div className="flex items-start gap-2.5 rounded-xl bg-slate-50 p-3 dark:bg-slate-800/60">
-            <UserIcon className="mt-0.5 h-4 w-4 shrink-0 text-indigo-600 dark:text-indigo-400" />
-            <div>
-              <p className="font-semibold text-slate-800 dark:text-slate-200">Quản lý nhân sự</p>
-              <p className="mt-0.5 text-slate-500 dark:text-slate-400">
-                {canManage
-                  ? 'Được phép thêm nhân viên mới, thay đổi Role và xóa khỏi Whitelist.'
-                  : 'Chỉ Leader và Admin mới có quyền quản lý danh sách nhân sự.'}
-              </p>
-            </div>
-          </div>
+          {rolePermissions.map((item) => {
+            const PermIcon = item.icon;
+            return (
+              <div
+                key={item.title}
+                className="flex items-start gap-2.5 rounded-xl bg-slate-50 p-3 dark:bg-slate-800/60"
+              >
+                <PermIcon className="mt-0.5 h-4 w-4 shrink-0 text-indigo-600 dark:text-indigo-400" />
+                <div>
+                  <p className="font-semibold text-slate-800 dark:text-slate-200">{item.title}</p>
+                  <p className="mt-0.5 leading-relaxed text-slate-500 dark:text-slate-400">
+                    {item.description}
+                  </p>
+                </div>
+              </div>
+            );
+          })}
         </div>
       </section>
       </div>
