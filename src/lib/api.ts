@@ -12,6 +12,7 @@ import type {
 import { isSupabaseConfigured, supabase } from './supabase';
 
 const RECORDS_TABLE = 'doc_clip_ss';
+let realtimeChannelSeq = 0;
 
 export class ApiError extends Error {
   status: number;
@@ -545,7 +546,7 @@ export const api = {
     const client = supabase;
     if (!client) return undefined;
     const channel: RealtimeChannel = client
-      .channel('ss02-feedbacks-realtime')
+      .channel(`ss02-feedbacks-realtime-${++realtimeChannelSeq}`)
       .on(
         'postgres_changes',
         { event: '*', schema: 'public', table: 'feedbacks' },
@@ -564,7 +565,7 @@ export const api = {
     const client = supabase;
     if (!client) return undefined;
     const channel: RealtimeChannel = client
-      .channel('ss02-records-realtime')
+      .channel(`ss02-records-realtime-${++realtimeChannelSeq}`)
       .on(
         'postgres_changes',
         { event: '*', schema: 'public', table: RECORDS_TABLE },
@@ -583,7 +584,7 @@ export const api = {
     const client = supabase;
     if (!client) return undefined;
     const channel: RealtimeChannel = client
-      .channel('ss02-users-realtime')
+      .channel(`ss02-users-realtime-${++realtimeChannelSeq}`)
       .on(
         'postgres_changes',
         { event: '*', schema: 'public', table: 'users' },
