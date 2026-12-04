@@ -103,9 +103,14 @@ export function LoginScreen({
           </button>
         </div>
 
-        <p className="mt-6 text-center text-xs leading-relaxed text-slate-400 dark:text-slate-500">
-          Chỉ các email được cấp quyền trong danh sách Whitelist mới có thể truy cập hệ thống.
-        </p>
+        <div className="mt-6 space-y-2 text-center text-xs leading-relaxed text-slate-400 dark:text-slate-500">
+          <p className="font-medium text-slate-500 dark:text-slate-400">
+            Tự động lưu phiên đăng nhập trên thiết bị này (30 ngày) cho đến khi bạn bấm Đăng xuất.
+          </p>
+          <p>
+            Chỉ các email được cấp quyền trong danh sách Whitelist mới có thể truy cập hệ thống.
+          </p>
+        </div>
       </div>
     </div>
   );
