@@ -658,8 +658,8 @@ export function RecordFormModal({
               ) : (
                 <span>
                   Nhấn <strong className="text-slate-700 dark:text-slate-200">Ctrl + V</strong> để
-                  dán trực tiếp ảnh chụp màn hình duyệt (tự động lưu lên Google Drive để cả team
-                  cùng xem).
+                  dán trực tiếp ảnh chụp màn hình duyệt (tự động nén & lưu lên Supabase Storage để
+                  cả team cùng xem).
                 </span>
               )}
             </div>

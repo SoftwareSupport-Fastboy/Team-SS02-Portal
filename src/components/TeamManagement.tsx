@@ -61,6 +61,12 @@ export function TeamManagement({
 
   useEffect(() => {
     fetchUsers();
+    const unsubscribe = api.subscribeToUsers(() => {
+      fetchUsers();
+    });
+    return () => {
+      unsubscribe?.();
+    };
   }, [fetchUsers]);
 
   function openAddModal() {
@@ -92,25 +98,26 @@ export function TeamManagement({
     setFormError(null);
     try {
       if (editingUser) {
-        await api.updateUser(editingUser.id, {
+        const res = await api.updateUser(editingUser.id, {
           name: name.trim(),
           email: email.trim().toLowerCase(),
           role,
         });
+        setUsers((prev) => prev.map((u) => (u.id === res.user.id ? res.user : u)));
         onNotify('success', `Đã cập nhật thông tin cho ${name.trim()}.`);
         if (editingUser.id === currentUser.id) {
           onCurrentUserUpdated();
         }
       } else {
-        await api.createUser({
+        const res = await api.createUser({
           name: name.trim(),
           email: email.trim().toLowerCase(),
           role,
         });
+        setUsers((prev) => [...prev, res.user]);
         onNotify('success', `Đã thêm ${name.trim()} vào danh sách truy cập.`);
       }
       setModalOpen(false);
-      await fetchUsers();
     } catch (err) {
       if (err instanceof ApiError && (err.status === 401 || err.code === 'NOT_WHITELISTED')) {
         onSessionExpired();
@@ -124,20 +131,22 @@ export function TeamManagement({
 
   async function handleConfirmDelete() {
     if (!deletingUser) return;
-    setDeleteLoading(true);
+    const target = deletingUser;
+    const previous = users;
+
+    setDeletingUser(null);
+    setUsers((prev) => prev.filter((u) => u.id !== target.id));
+    onNotify('success', `Đã xóa ${target.name} khỏi danh sách truy cập.`);
+
     try {
-      await api.deleteUser(deletingUser.id);
-      onNotify('success', `Đã xóa ${deletingUser.name} khỏi danh sách truy cập.`);
-      setDeletingUser(null);
-      await fetchUsers();
+      await api.deleteUser(target.id);
     } catch (err) {
+      setUsers(previous);
       if (err instanceof ApiError && (err.status === 401 || err.code === 'NOT_WHITELISTED')) {
         onSessionExpired();
         return;
       }
       onNotify('error', err instanceof Error ? err.message : 'Không thể xóa nhân viên.');
-    } finally {
-      setDeleteLoading(false);
     }
   }
 

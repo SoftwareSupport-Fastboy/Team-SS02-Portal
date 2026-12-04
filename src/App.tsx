@@ -6,7 +6,8 @@ import {
   type AuthSessionResponse,
   type UserRole,
 } from '../shared/types';
-import { api, ApiError, clearStoredIdToken, setStoredIdToken } from './lib/api';
+import { api, ApiError } from './lib/api';
+import { supabase } from './lib/supabase';
 import {
   applyThemeToDocument,
   getStoredTheme,
@@ -36,7 +37,6 @@ export function App() {
   const [viewAsRole, setViewAsRole] = useState<UserRole>('Admin');
   const [profileModalOpen, setProfileModalOpen] = useState(false);
   const [profileSaving, setProfileSaving] = useState(false);
-  const [profileVersion, setProfileVersion] = useState(0);
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
 
   // Apply theme and subscribe to OS color-scheme changes when in "system" mode
@@ -72,7 +72,6 @@ export function App() {
         setActiveTab((prev) => (prev === 'team' ? 'records' : prev));
       }
     } catch (err) {
-      clearStoredIdToken();
       setSession({ authenticated: false, authorized: false, oauthMode: 'google' });
       if (err instanceof ApiError) {
         setLoginError(err.message);
@@ -87,13 +86,30 @@ export function App() {
 
   useEffect(() => {
     refreshSession();
+
+    if (!supabase) return;
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((event) => {
+      if (event === 'SIGNED_IN' || event === 'TOKEN_REFRESHED' || event === 'SIGNED_OUT') {
+        refreshSession();
+      }
+    });
+
+    return () => subscription.unsubscribe();
   }, [refreshSession]);
 
-  async function handleGoogleCredential(idToken: string) {
+  async function handleGoogleSignIn() {
     setLoginError(null);
     setVerifyingLogin(true);
-    setStoredIdToken(idToken);
-    await refreshSession();
+    try {
+      await api.signInWithGoogle();
+    } catch (err) {
+      setVerifyingLogin(false);
+      setLoginError(
+        err instanceof Error ? err.message : 'Không thể mở trang đăng nhập Google.'
+      );
+    }
   }
 
   async function handleUpdateProfileName(newName: string) {
@@ -101,7 +117,6 @@ export function App() {
     try {
       const res = await api.updateProfile(newName);
       setSession((prev) => (prev ? { ...prev, user: res.user } : prev));
-      setProfileVersion((v) => v + 1);
       setProfileModalOpen(false);
       pushToast('success', `Đã đổi tên hiển thị thành "${res.user.name}".`);
     } catch (err) {
@@ -166,8 +181,7 @@ export function App() {
       <LoginScreen
         error={loginError}
         verifying={verifyingLogin}
-        isDark={isDark}
-        onGoogleCredential={handleGoogleCredential}
+        onGoogleSignIn={handleGoogleSignIn}
       />
     );
   }
@@ -234,7 +248,6 @@ export function App() {
           />
         ) : activeTab === 'team' && canManageTeam ? (
           <TeamManagement
-            key={`team-${profileVersion}`}
             currentUser={effectiveUser}
             onNotify={pushToast}
             onSessionExpired={refreshSession}
@@ -242,7 +255,6 @@ export function App() {
           />
         ) : (
           <RecordsDashboard
-            key={`records-${profileVersion}`}
             user={effectiveUser}
             onNotify={pushToast}
             onSessionExpired={refreshSession}

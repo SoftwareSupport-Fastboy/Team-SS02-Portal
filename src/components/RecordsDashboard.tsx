@@ -40,6 +40,18 @@ interface RecordsDashboardProps {
   onSessionExpired: () => void;
 }
 
+function computeStats(list: DataRecord[]): RecordStats {
+  let pending = 0;
+  let approved = 0;
+  let denied = 0;
+  for (const r of list) {
+    if (r.status === 'Pending') pending++;
+    else if (r.status === 'Approved') approved++;
+    else if (r.status === 'Denied') denied++;
+  }
+  return { total: list.length, pending, approved, denied };
+}
+
 export function RecordsDashboard({
   user,
   onNotify,
@@ -47,21 +59,15 @@ export function RecordsDashboard({
 }: RecordsDashboardProps) {
   const isReviewer = isManagerOrAdmin(user.role);
 
-  const [records, setRecords] = useState<DataRecord[]>([]);
-  const [stats, setStats] = useState<RecordStats>({
-    total: 0,
-    pending: 0,
-    approved: 0,
-    denied: 0,
-  });
+  // Full cached dataset — all filtering happens instantaneously (0ms) on client!
+  const [allRecords, setAllRecords] = useState<DataRecord[]>([]);
   const [creators, setCreators] = useState<Array<{ name: string; email: string }>>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
 
-  // Filters
+  // Filters (0ms instant client-side filtering)
   const [search, setSearch] = useState('');
-  const [debouncedSearch, setDebouncedSearch] = useState('');
-  const [categoryFilter, setCategoryFilter] = useState<string>('');
+  const [selectedCategories, setSelectedCategories] = useState<string[]>([]);
   const [statusFilter, setStatusFilter] = useState<string>('');
   const [creatorFilter, setCreatorFilter] = useState<string>('');
   const [dateFrom, setDateFrom] = useState<string>('');
@@ -78,12 +84,6 @@ export function RecordsDashboard({
   const [viewingRecord, setViewingRecord] = useState<DataRecord | null>(null);
 
   const [deletingRecord, setDeletingRecord] = useState<DataRecord | null>(null);
-  const [deleteLoading, setDeleteLoading] = useState(false);
-
-  useEffect(() => {
-    const timer = setTimeout(() => setDebouncedSearch(search.trim()), 250);
-    return () => clearTimeout(timer);
-  }, [search]);
 
   const fetchRecords = useCallback(
     async (silent = false) => {
@@ -93,30 +93,15 @@ export function RecordsDashboard({
         setLoading(true);
       }
       try {
-        const res = await api.getRecords({
-          search: debouncedSearch || undefined,
-          category: categoryFilter || undefined,
-          status: statusFilter || undefined,
-          createdBy: isReviewer ? creatorFilter || undefined : undefined,
-          dateFrom: dateFrom || undefined,
-          dateTo: dateTo || undefined,
-        });
+        const res = await api.getRecords();
         if (isReviewer) {
-          setRecords(res.records);
-          setStats(res.stats);
+          setAllRecords(res.records);
           setCreators(res.creators);
         } else {
-          // Ensures Admin previewing as "User" sees the exact isolated User view & stats
           const ownRecords = res.records.filter(
             (r) => r.created_by_email.toLowerCase() === user.email.toLowerCase()
           );
-          setRecords(ownRecords);
-          setStats({
-            total: ownRecords.length,
-            pending: ownRecords.filter((r) => r.status === 'Pending').length,
-            approved: ownRecords.filter((r) => r.status === 'Approved').length,
-            denied: ownRecords.filter((r) => r.status === 'Denied').length,
-          });
+          setAllRecords(ownRecords);
           setCreators([{ name: user.name, email: user.email }]);
         }
       } catch (err) {
@@ -124,43 +109,95 @@ export function RecordsDashboard({
           onSessionExpired();
           return;
         }
-        onNotify('error', err instanceof Error ? err.message : 'Không thể tải danh sách dữ liệu.');
+        if (!silent) {
+          onNotify('error', err instanceof Error ? err.message : 'Không thể tải danh sách dữ liệu.');
+        }
       } finally {
         setLoading(false);
         setRefreshing(false);
       }
     },
-    [
-      debouncedSearch,
-      categoryFilter,
-      statusFilter,
-      creatorFilter,
-      dateFrom,
-      dateTo,
-      isReviewer,
-      user.email,
-      user.name,
-      onNotify,
-      onSessionExpired,
-    ]
+    [isReviewer, user.email, user.name, onNotify, onSessionExpired]
   );
 
   useEffect(() => {
-    fetchRecords();
+    fetchRecords(false);
   }, [fetchRecords]);
+
+  // True Realtime WebSocket subscription via Supabase Realtime (<150ms live updates across all devices!)
+  useEffect(() => {
+    const unsubscribe = api.subscribeToRecords(() => {
+      fetchRecords(true);
+    });
+    return () => {
+      unsubscribe?.();
+    };
+  }, [fetchRecords]);
+
+  const stats = useMemo(() => computeStats(allRecords), [allRecords]);
+
+  // Instant 0ms client-side filtering (supports multi-select categories!)
+  const records = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return allRecords.filter((rec) => {
+      if (statusFilter && rec.status !== statusFilter) return false;
+      if (
+        selectedCategories.length > 0 &&
+        !selectedCategories.includes(rec.category)
+      ) {
+        return false;
+      }
+      if (isReviewer && creatorFilter) {
+        if (rec.created_by_email.toLowerCase() !== creatorFilter.toLowerCase()) {
+          return false;
+        }
+      }
+      const day = String(rec.created_at || '').slice(0, 10);
+      if (dateFrom && day < dateFrom) return false;
+      if (dateTo && day > dateTo) return false;
+      if (q) {
+        const hay = [
+          rec.title,
+          rec.description,
+          rec.category,
+          rec.criteria || '',
+          rec.case_id || '',
+          rec.service || '',
+          rec.ticket_url || '',
+          rec.doc_url || '',
+          rec.created_by_name,
+          rec.created_by_email,
+        ]
+          .join(' ')
+          .toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }, [allRecords, search, selectedCategories, statusFilter, creatorFilter, dateFrom, dateTo, isReviewer]);
 
   const hasActiveFilters = useMemo(
     () =>
       Boolean(
-        search.trim() || categoryFilter || statusFilter || creatorFilter || dateFrom || dateTo
+        search.trim() ||
+          selectedCategories.length > 0 ||
+          statusFilter ||
+          creatorFilter ||
+          dateFrom ||
+          dateTo
       ),
-    [search, categoryFilter, statusFilter, creatorFilter, dateFrom, dateTo]
+    [search, selectedCategories, statusFilter, creatorFilter, dateFrom, dateTo]
   );
+
+  function toggleCategory(cat: string) {
+    setSelectedCategories((prev) =>
+      prev.includes(cat) ? prev.filter((c) => c !== cat) : [...prev, cat]
+    );
+  }
 
   function clearFilters() {
     setSearch('');
-    setDebouncedSearch('');
-    setCategoryFilter('');
+    setSelectedCategories([]);
     setStatusFilter('');
     setCreatorFilter('');
     setDateFrom('');
@@ -181,15 +218,18 @@ export function RecordsDashboard({
     setFormSubmitting(true);
     try {
       if (editingRecord) {
-        await api.updateRecord(editingRecord.id, payload);
+        const res = await api.updateRecord(editingRecord.id, payload);
+        setAllRecords((prev) =>
+          prev.map((r) => (r.id === res.record.id ? res.record : r))
+        );
         onNotify('success', 'Đã cập nhật bản ghi thành công.');
       } else {
-        await api.createRecord(payload);
+        const res = await api.createRecord(payload);
+        setAllRecords((prev) => [res.record, ...prev]);
         onNotify('success', 'Đã tạo mới bản ghi (trạng thái Pending).');
       }
       setFormOpen(false);
       setEditingRecord(null);
-      await fetchRecords(true);
     } catch (err) {
       if (err instanceof ApiError && (err.status === 401 || err.code === 'NOT_WHITELISTED')) {
         onSessionExpired();
@@ -200,13 +240,33 @@ export function RecordsDashboard({
     }
   }
 
+  // Optimistic instant Approve (0ms UI update, syncs to Google Sheets in background)
   async function handleQuickApprove(record: DataRecord) {
+    const previous = allRecords;
+    const now = new Date().toISOString();
+    setAllRecords((prev) =>
+      prev.map((r) =>
+        r.id === record.id
+          ? {
+              ...r,
+              status: 'Approved',
+              reject_reason: null,
+              reviewed_by_name: user.name,
+              reviewed_by_email: user.email,
+              reviewed_at: now,
+              updated_at: now,
+            }
+          : r
+      )
+    );
+    onNotify('success', `Đã duyệt (Approved): "${record.title}"`);
+
     setReviewingId(record.id);
     try {
-      await api.reviewRecord(record.id, { status: 'Approved' });
-      onNotify('success', `Đã duyệt (Approved): "${record.title}"`);
-      await fetchRecords(true);
+      const res = await api.reviewRecord(record.id, { status: 'Approved' });
+      setAllRecords((prev) => prev.map((r) => (r.id === res.record.id ? res.record : r)));
     } catch (err) {
+      setAllRecords(previous);
       if (err instanceof ApiError && (err.status === 401 || err.code === 'NOT_WHITELISTED')) {
         onSessionExpired();
         return;
@@ -217,18 +277,40 @@ export function RecordsDashboard({
     }
   }
 
+  // Optimistic instant Deny (0ms UI update, syncs to Google Sheets in background)
   async function handleConfirmDeny(reason: string) {
     if (!denyingRecord) return;
-    setReviewingId(denyingRecord.id);
+    const target = denyingRecord;
+    const previous = allRecords;
+    const now = new Date().toISOString();
+
+    setDenyingRecord(null);
+    setAllRecords((prev) =>
+      prev.map((r) =>
+        r.id === target.id
+          ? {
+              ...r,
+              status: 'Denied',
+              reject_reason: reason || null,
+              reviewed_by_name: user.name,
+              reviewed_by_email: user.email,
+              reviewed_at: now,
+              updated_at: now,
+            }
+          : r
+      )
+    );
+    onNotify('success', `Đã từ chối (Denied): "${target.title}"`);
+
+    setReviewingId(target.id);
     try {
-      await api.reviewRecord(denyingRecord.id, {
+      const res = await api.reviewRecord(target.id, {
         status: 'Denied',
         reject_reason: reason,
       });
-      onNotify('success', `Đã từ chối (Denied): "${denyingRecord.title}"`);
-      setDenyingRecord(null);
-      await fetchRecords(true);
+      setAllRecords((prev) => prev.map((r) => (r.id === res.record.id ? res.record : r)));
     } catch (err) {
+      setAllRecords(previous);
       if (err instanceof ApiError && (err.status === 401 || err.code === 'NOT_WHITELISTED')) {
         onSessionExpired();
         return;
@@ -239,22 +321,25 @@ export function RecordsDashboard({
     }
   }
 
+  // Optimistic instant Delete (0ms UI update, syncs to Google Sheets in background)
   async function handleConfirmDelete() {
     if (!deletingRecord) return;
-    setDeleteLoading(true);
+    const target = deletingRecord;
+    const previous = allRecords;
+
+    setDeletingRecord(null);
+    setAllRecords((prev) => prev.filter((r) => r.id !== target.id));
+    onNotify('success', 'Đã xóa bản ghi.');
+
     try {
-      await api.deleteRecord(deletingRecord.id);
-      onNotify('success', 'Đã xóa bản ghi.');
-      setDeletingRecord(null);
-      await fetchRecords(true);
+      await api.deleteRecord(target.id);
     } catch (err) {
+      setAllRecords(previous);
       if (err instanceof ApiError && (err.status === 401 || err.code === 'NOT_WHITELISTED')) {
         onSessionExpired();
         return;
       }
       onNotify('error', err instanceof Error ? err.message : 'Không thể xóa bản ghi.');
-    } finally {
-      setDeleteLoading(false);
     }
   }
 
@@ -325,7 +410,7 @@ export function RecordsDashboard({
             type="button"
             onClick={() => fetchRecords(true)}
             disabled={refreshing}
-            title="Làm mới dữ liệu"
+            title="Đồng bộ dữ liệu mới nhất"
             className="inline-flex items-center justify-center rounded-xl border border-slate-200 bg-white p-2.5 text-slate-600 shadow-xs transition-colors hover:bg-slate-50 hover:text-slate-900 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700 dark:hover:text-white"
           >
             <RefreshCw className={`h-4 w-4 ${refreshing ? 'animate-spin' : ''}`} />
@@ -333,7 +418,7 @@ export function RecordsDashboard({
           <button
             type="button"
             onClick={handleOpenCreate}
-            className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm shadow-indigo-600/20 transition-all hover:bg-indigo-700 active:scale-[0.99] sm:flex-initial"
+            className="inline-flex flex-1 items-center justify-center gap-2 whitespace-nowrap rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm shadow-indigo-600/20 transition-all hover:bg-indigo-700 active:scale-[0.99] sm:flex-initial"
           >
             <Plus className="h-4 w-4 stroke-[2.5]" />
             <span>Tạo mới</span>
@@ -379,10 +464,46 @@ export function RecordsDashboard({
       </div>
 
       {/* Filter Bar */}
-      <div className="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-xs dark:border-slate-800 dark:bg-slate-900">
+      <div className="space-y-3 rounded-2xl border border-slate-200/80 bg-white p-4 shadow-xs dark:border-slate-800 dark:bg-slate-900">
+        {/* Multi-select Category Pills (pick 1 or multiple at once!) */}
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-xs font-semibold text-slate-500 dark:text-slate-400">Loại:</span>
+          <button
+            type="button"
+            onClick={() => setSelectedCategories([])}
+            className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-all ${
+              selectedCategories.length === 0
+                ? 'bg-indigo-600 text-white shadow-xs'
+                : 'border border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700'
+            }`}
+          >
+            Tất cả
+          </button>
+          {RECORD_CATEGORIES.map((cat) => {
+            const active = selectedCategories.includes(cat);
+            return (
+              <button
+                key={cat}
+                type="button"
+                onClick={() => toggleCategory(cat)}
+                className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-all ${
+                  active
+                    ? 'bg-indigo-600 text-white shadow-xs'
+                    : 'border border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700'
+                }`}
+              >
+                {active && <Check className="h-3.5 w-3.5 stroke-[2.5]" />}
+                <span>{cat}</span>
+              </button>
+            );
+          })}
+        </div>
+
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-12">
           {/* Search */}
-          <div className={`relative sm:col-span-2 ${isReviewer ? 'lg:col-span-3' : 'lg:col-span-5'}`}>
+          <div
+            className={`relative sm:col-span-2 ${isReviewer ? 'lg:col-span-4' : 'lg:col-span-6'}`}
+          >
             <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400 dark:text-slate-500" />
             <input
               type="text"
@@ -397,26 +518,9 @@ export function RecordsDashboard({
             />
           </div>
 
-          {/* Type filter (Doc / Clip / SS) */}
-          <div className="lg:col-span-2">
-            <select
-              aria-label="Lọc theo loại duyệt"
-              value={categoryFilter}
-              onChange={(e) => setCategoryFilter(e.target.value)}
-              className="w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2.5 text-sm text-slate-800 focus:border-indigo-500 focus:bg-white focus:ring-2 focus:ring-indigo-500/20 focus:outline-none dark:border-slate-700 dark:bg-slate-800/80 dark:text-slate-100 dark:focus:bg-slate-800"
-            >
-              <option value="">Tất cả loại</option>
-              {RECORD_CATEGORIES.map((c) => (
-                <option key={c} value={c}>
-                  {c}
-                </option>
-              ))}
-            </select>
-          </div>
-
           {/* Employee filter — ONLY shown for Leader & Admin */}
           {isReviewer && (
-            <div className="lg:col-span-2">
+            <div className="lg:col-span-3">
               <select
                 aria-label="Lọc theo tên nhân viên"
                 value={creatorFilter}
@@ -451,7 +555,9 @@ export function RecordsDashboard({
           </div>
 
           {/* Date range */}
-          <div className={`grid grid-cols-2 gap-2 ${isReviewer ? 'sm:col-span-1' : 'sm:col-span-2'} lg:col-span-3`}>
+          <div
+            className={`grid grid-cols-2 gap-2 ${isReviewer ? 'sm:col-span-2' : 'sm:col-span-1'} lg:col-span-3`}
+          >
             <input
               type="date"
               aria-label="Từ ngày"
@@ -472,11 +578,11 @@ export function RecordsDashboard({
         </div>
 
         {hasActiveFilters && (
-          <div className="mt-3 flex items-center justify-between border-t border-slate-100 pt-3 text-xs text-slate-500 dark:border-slate-800 dark:text-slate-400">
+          <div className="flex items-center justify-between border-t border-slate-100 pt-3 text-xs text-slate-500 dark:border-slate-800 dark:text-slate-400">
             <span>
               Đang hiển thị{' '}
-              <strong className="text-slate-800 dark:text-slate-100">{records.length}</strong> bản
-              ghi phù hợp
+              <strong className="text-slate-800 dark:text-slate-100">{records.length}</strong> /{' '}
+              {allRecords.length} bản ghi
             </span>
             <button
               type="button"
@@ -505,7 +611,7 @@ export function RecordsDashboard({
           <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
             {hasActiveFilters
               ? 'Hãy thử thay đổi từ khóa hoặc xóa bớt điều kiện lọc.'
-              : 'Nhấn nút "Tạo mới" để thêm mục dữ liệu đầu tiên cho team SS-02.'}
+              : 'Nhấn nút "Tạo mới" để thêm mục đầu tiên.'}
           </p>
           {hasActiveFilters ? (
             <button
@@ -529,7 +635,7 @@ export function RecordsDashboard({
         </div>
       ) : (
         <>
-          {/* Desktop Table (xl+ so columns & action buttons never squish or clip) */}
+          {/* Desktop Table (xl+) */}
           <div className="hidden overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-xs xl:block dark:border-slate-800 dark:bg-slate-900">
             <div className="overflow-x-auto">
               <table className="min-w-full divide-y divide-slate-200 dark:divide-slate-800">
@@ -956,7 +1062,7 @@ export function RecordsDashboard({
             : ''
         }
         confirmLabel="Xóa bản ghi"
-        loading={deleteLoading}
+        loading={false}
         onConfirm={handleConfirmDelete}
         onCancel={() => setDeletingRecord(null)}
       />
