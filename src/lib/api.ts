@@ -9,6 +9,8 @@ import type {
 } from '../../shared/types';
 import { isSupabaseConfigured, supabase } from './supabase';
 
+const RECORDS_TABLE = 'doc_clip_ss';
+
 export class ApiError extends Error {
   status: number;
   code?: string;
@@ -43,7 +45,14 @@ function mapSupabaseError(err: { message?: string; code?: string } | null, fallb
 }
 
 function normalizeRecord(row: Record<string, unknown>): DataRecord {
-  const rawImages = row.images;
+  let rawImages: unknown = row.images;
+  if (typeof rawImages === 'string') {
+    try {
+      rawImages = JSON.parse(rawImages);
+    } catch {
+      rawImages = [];
+    }
+  }
   const images = Array.isArray(rawImages)
     ? rawImages.filter((x): x is string => typeof x === 'string' && x.length > 0)
     : [];
@@ -112,11 +121,16 @@ async function uploadImagesToStorage(images?: string[]): Promise<string[]> {
       const parsed = dataUrlToBlob(trimmed);
       if (!parsed) return null;
 
-      const filePath = `uploads/${Date.now()}_${crypto.randomUUID()}.${parsed.ext}`;
+      const uniquePart =
+        typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+          ? crypto.randomUUID()
+          : Math.random().toString(36).slice(2, 12);
+      const filePath = `uploads/${Date.now()}_${uniquePart}.${parsed.ext}`;
       const { error } = await client.storage
         .from('record-images')
         .upload(filePath, parsed.blob, {
           contentType: parsed.blob.type,
+          cacheControl: '3600',
           upsert: false,
         });
 
@@ -270,7 +284,7 @@ export const api = {
     const client = requireClient();
 
     const [{ data: recordRows, error: recErr }, { data: userRows }] = await Promise.all([
-      client.from('records').select('*').order('created_at', { ascending: false }),
+      client.from(RECORDS_TABLE).select('*').order('created_at', { ascending: false }),
       client.from('users').select('name, email').order('name', { ascending: true }),
     ]);
 
@@ -313,7 +327,7 @@ export const api = {
     const uploadedImages = await uploadImagesToStorage(payload.images);
 
     const { data, error } = await client
-      .from('records')
+      .from(RECORDS_TABLE)
       .insert({
         title: payload.title.trim(),
         category: payload.category,
@@ -365,7 +379,7 @@ export const api = {
     }
 
     const { data, error } = await client
-      .from('records')
+      .from(RECORDS_TABLE)
       .update(updateBody)
       .eq('id', id)
       .select('*')
@@ -383,7 +397,7 @@ export const api = {
   ): Promise<{ record: DataRecord }> {
     const client = requireClient();
     const { data, error } = await client
-      .from('records')
+      .from(RECORDS_TABLE)
       .update({
         status: payload.status,
         reject_reason:
@@ -401,7 +415,7 @@ export const api = {
 
   async deleteRecord(id: string): Promise<{ ok: boolean; id: string }> {
     const client = requireClient();
-    const { error } = await client.from('records').delete().eq('id', id);
+    const { error } = await client.from(RECORDS_TABLE).delete().eq('id', id);
     if (error) {
       throw mapSupabaseError(error, 'Không thể xóa bản ghi.');
     }
@@ -485,7 +499,7 @@ export const api = {
       .channel('ss02-records-realtime')
       .on(
         'postgres_changes',
-        { event: '*', schema: 'public', table: 'records' },
+        { event: '*', schema: 'public', table: RECORDS_TABLE },
         () => {
           onChange();
         }
