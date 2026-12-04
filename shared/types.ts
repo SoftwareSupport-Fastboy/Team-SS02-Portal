@@ -16,12 +16,11 @@ export function getRoleLabel(role: UserRole): string {
 
 export const RECORD_STATUSES: RecordStatus[] = ['Pending', 'Approved', 'Denied'];
 
-export const RECORD_CATEGORIES: string[] = ['Solving Skill', 'Document', 'Video Clip'];
+export const RECORD_CATEGORIES: string[] = ['Solving Skill', 'Doc / Clip'];
 
 export const CRITERIA_OPTIONS: string[] = [
   'Support Case',
-  'Document',
-  'Video Clip',
+  'Doc / Clip',
   'Troubleshooting',
   'Hướng dẫn / Guide',
   'Khác',
@@ -38,7 +37,6 @@ export const SS_SCORE_OPTIONS: string[] = [
   '8/10 Solving Skill (0.8)',
   '9/10 Solving Skill (0.9)',
   '10/10 Solving Skill (1.0)',
-  'Không tính (N/A)',
 ];
 
 export const SERVICE_OPTIONS: string[] = [
@@ -85,6 +83,46 @@ export interface DataRecord {
   doc_url?: string;
   is_solved?: boolean;
   images?: string[];
+}
+
+export type FeedbackStatus = 'Open' | 'Replied';
+
+export const FEEDBACK_CATEGORIES: string[] = [
+  'Cải tiến hệ thống',
+  'Báo lỗi',
+  'Quy trình làm việc',
+  'Đề xuất tính năng',
+  'Khác',
+];
+
+export interface FeedbackItem {
+  id: string;
+  title: string;
+  category: string;
+  content: string;
+  status: FeedbackStatus;
+  admin_reply: string | null;
+  replied_by_name: string | null;
+  replied_by_email: string | null;
+  replied_at: string | null;
+  created_by_name: string;
+  created_by_email: string;
+  created_by_role: UserRole;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface NotificationSummary {
+  totalBadge: number;
+  pendingRecords: number;
+  deniedRecords: number;
+  openFeedbacks: number;
+  repliedFeedbacks: number;
+  recentPending: Array<Pick<DataRecord, 'id' | 'title' | 'category' | 'created_by_name' | 'created_at'>>;
+  recentDenied: Array<Pick<DataRecord, 'id' | 'title' | 'reject_reason' | 'updated_at'>>;
+  recentFeedbacks: Array<
+    Pick<FeedbackItem, 'id' | 'title' | 'status' | 'created_by_name' | 'admin_reply' | 'updated_at'>
+  >;
 }
 
 export interface RecordStats {

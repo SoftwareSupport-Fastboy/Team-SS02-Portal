@@ -4,6 +4,8 @@ import {
   getRoleLabel,
   isManagerOrAdmin,
   type AuthSessionResponse,
+  type NotificationSummary,
+  type RecordStatus,
   type UserRole,
 } from '../shared/types';
 import { api, ApiError } from './lib/api';
@@ -19,6 +21,7 @@ import { UnauthorizedScreen } from './components/UnauthorizedScreen';
 import { Header, type ActiveTab } from './components/Header';
 import { RecordsDashboard } from './components/RecordsDashboard';
 import { TeamManagement } from './components/TeamManagement';
+import { FeedbackView } from './components/FeedbackView';
 import { SettingsView } from './components/SettingsView';
 import { ProfileEditModal } from './components/ProfileEditModal';
 import { ToastContainer, type ToastMessage } from './components/Toast';
@@ -35,6 +38,18 @@ export function App() {
 
   const [activeTab, setActiveTab] = useState<ActiveTab>('records');
   const [viewAsRole, setViewAsRole] = useState<UserRole>('Admin');
+  const [externalStatusFilter, setExternalStatusFilter] = useState<string>('');
+  const [externalStatusNonce, setExternalStatusNonce] = useState(0);
+  const [notifications, setNotifications] = useState<NotificationSummary>({
+    totalBadge: 0,
+    pendingRecords: 0,
+    deniedRecords: 0,
+    openFeedbacks: 0,
+    repliedFeedbacks: 0,
+    recentPending: [],
+    recentDenied: [],
+    recentFeedbacks: [],
+  });
   const [profileModalOpen, setProfileModalOpen] = useState(false);
   const [profileSaving, setProfileSaving] = useState(false);
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
@@ -139,6 +154,74 @@ export function App() {
     return { ...realUser, role: viewAsRole };
   }, [realUser, isRealAdmin, viewAsRole]);
 
+  // Live Realtime Notification Summary across doc_clip_ss & feedbacks
+  const refreshNotifications = useCallback(async () => {
+    if (!effectiveUser) return;
+    try {
+      const [recRes, fbRes] = await Promise.all([
+        api.getRecords().catch(() => ({ records: [] })),
+        api.getFeedbacks().catch(() => ({ feedbacks: [] })),
+      ]);
+
+      const role = effectiveUser.role;
+      const email = effectiveUser.email.toLowerCase();
+      const isRev = isManagerOrAdmin(role);
+
+      const scopedRecords = isRev
+        ? recRes.records
+        : recRes.records.filter((r) => r.created_by_email.toLowerCase() === email);
+
+      const scopedFeedbacks =
+        role === 'Admin'
+          ? fbRes.feedbacks
+          : fbRes.feedbacks.filter((f) => f.created_by_email.toLowerCase() === email);
+
+      const pendingList = scopedRecords.filter((r) => r.status === 'Pending');
+      const deniedList = scopedRecords.filter((r) => r.status === 'Denied');
+      const openFbList = scopedFeedbacks.filter((f) => f.status === 'Open');
+      const repliedFbList = scopedFeedbacks.filter((f) => f.status === 'Replied');
+
+      const totalBadge = isRev
+        ? pendingList.length + openFbList.length
+        : pendingList.length + deniedList.length + openFbList.length;
+
+      setNotifications({
+        totalBadge,
+        pendingRecords: pendingList.length,
+        deniedRecords: deniedList.length,
+        openFeedbacks: openFbList.length,
+        repliedFeedbacks: repliedFbList.length,
+        recentPending: pendingList.slice(0, 5),
+        recentDenied: deniedList.slice(0, 5),
+        recentFeedbacks: scopedFeedbacks.slice(0, 5),
+      });
+    } catch {
+      // Ignore silent notification errors
+    }
+  }, [effectiveUser]);
+
+  useEffect(() => {
+    if (!effectiveUser) return;
+    refreshNotifications();
+    const unsubRecords = api.subscribeToRecords(() => refreshNotifications());
+    const unsubFeedbacks = api.subscribeToFeedbacks(() => refreshNotifications());
+    return () => {
+      unsubRecords?.();
+      unsubFeedbacks?.();
+    };
+  }, [effectiveUser, refreshNotifications]);
+
+  const handleNotificationNavigate = useCallback(
+    (tab: ActiveTab, statusFilter?: RecordStatus | '') => {
+      setActiveTab(tab);
+      if (tab === 'records' && statusFilter !== undefined) {
+        setExternalStatusFilter(statusFilter);
+        setExternalStatusNonce((n) => n + 1);
+      }
+    },
+    []
+  );
+
   const handleViewAsChange = useCallback((nextRole: UserRole) => {
     setViewAsRole(nextRole);
     if (!isManagerOrAdmin(nextRole)) {
@@ -229,6 +312,8 @@ export function App() {
         onViewAsChange={handleViewAsChange}
         activeTab={activeTab}
         onTabChange={setActiveTab}
+        notifications={notifications}
+        onNotificationNavigate={handleNotificationNavigate}
         onEditProfile={() => setProfileModalOpen(true)}
         onLogout={handleLogout}
         loggingOut={loggingOut}
@@ -246,6 +331,12 @@ export function App() {
             onThemeChange={setTheme}
             onEditProfile={() => setProfileModalOpen(true)}
           />
+        ) : activeTab === 'feedback' ? (
+          <FeedbackView
+            user={effectiveUser}
+            onNotify={pushToast}
+            onSessionExpired={refreshSession}
+          />
         ) : activeTab === 'team' && canManageTeam ? (
           <TeamManagement
             currentUser={effectiveUser}
@@ -256,6 +347,8 @@ export function App() {
         ) : (
           <RecordsDashboard
             user={effectiveUser}
+            externalStatusFilter={externalStatusFilter}
+            externalStatusNonce={externalStatusNonce}
             onNotify={pushToast}
             onSessionExpired={refreshSession}
           />

@@ -3,12 +3,12 @@ import {
   X,
   Trophy,
   FileText,
-  Video,
   ClipboardPaste,
   ImagePlus,
   Trash2,
   Save,
   Check,
+  ZoomIn,
 } from 'lucide-react';
 import {
   CRITERIA_OPTIONS,
@@ -22,11 +22,13 @@ import {
   type User,
 } from '../../shared/types';
 import type { RecordInputPayload } from '../lib/api';
+import { ImageLightbox } from './ImageLightbox';
 
 interface RecordFormModalProps {
   open: boolean;
   user: User;
   record: DataRecord | null;
+  cloneFrom?: DataRecord | null;
   submitting: boolean;
   onSubmit: (payload: RecordInputPayload) => Promise<void>;
   onClose: () => void;
@@ -42,7 +44,7 @@ async function compressImageFile(file: File | Blob): Promise<string> {
       const img = new Image();
       img.onerror = () => reject(new Error('File ảnh không hợp lệ.'));
       img.onload = () => {
-        const maxWidth = 1280;
+        const maxWidth = 1080;
         const scale = img.width > maxWidth ? maxWidth / img.width : 1;
         const width = Math.round(img.width * scale);
         const height = Math.round(img.height * scale);
@@ -56,7 +58,13 @@ async function compressImageFile(file: File | Blob): Promise<string> {
           return;
         }
         ctx.drawImage(img, 0, 0, width, height);
-        resolve(canvas.toDataURL('image/jpeg', 0.8));
+        // Prefer ultra-compact WebP Base64 (typically 20-50KB), fallback to JPEG
+        const webp = canvas.toDataURL('image/webp', 0.72);
+        if (webp.startsWith('data:image/webp')) {
+          resolve(webp);
+        } else {
+          resolve(canvas.toDataURL('image/jpeg', 0.72));
+        }
       };
       img.src = String(reader.result);
     };
@@ -68,11 +76,13 @@ export function RecordFormModal({
   open,
   user,
   record,
+  cloneFrom = null,
   submitting,
   onSubmit,
   onClose,
 }: RecordFormModalProps) {
   const isEditing = Boolean(record);
+  const isCloning = !isEditing && Boolean(cloneFrom);
   const canEditStatus = isEditing && isManagerOrAdmin(user.role);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -92,23 +102,33 @@ export function RecordFormModal({
   const [rejectReason, setRejectReason] = useState<string>('');
   const [error, setError] = useState<string | null>(null);
   const [processingImage, setProcessingImage] = useState(false);
+  const [previewIdx, setPreviewIdx] = useState<number | null>(null);
 
   useEffect(() => {
     if (!open) return;
-    if (record) {
-      setCategory(record.category || 'Solving Skill');
-      setCriteria(record.criteria || CRITERIA_OPTIONS[0]);
-      setCaseId(record.case_id || '');
-      setSsScore(record.ss_score || SS_SCORE_OPTIONS[0]);
-      setService(record.service || SERVICE_OPTIONS[0]);
-      setTitle(record.title || '');
-      setDocUrl(record.doc_url || '');
-      setTicketUrl(record.ticket_url || '');
-      setDescription(record.description || '');
-      setIsSolved(Boolean(record.is_solved));
-      setImages(Array.isArray(record.images) ? record.images : []);
-      setStatus(record.status);
-      setRejectReason(record.reject_reason || '');
+    const source = record || cloneFrom;
+    if (source) {
+      const normalizedCat =
+        source.category === 'Document' || source.category === 'Video Clip'
+          ? 'Doc / Clip'
+          : source.category || 'Solving Skill';
+      setCategory(normalizedCat);
+      setCriteria(source.criteria || CRITERIA_OPTIONS[0]);
+      setCaseId(source.case_id || '');
+      setSsScore(
+        source.ss_score && SS_SCORE_OPTIONS.includes(source.ss_score)
+          ? source.ss_score
+          : SS_SCORE_OPTIONS[0]
+      );
+      setService(source.service || SERVICE_OPTIONS[0]);
+      setTitle(source.title || '');
+      setDocUrl(source.doc_url || '');
+      setTicketUrl(source.ticket_url || '');
+      setDescription(source.description || '');
+      setIsSolved(Boolean(source.is_solved));
+      setImages(Array.isArray(source.images) ? source.images : []);
+      setStatus(record ? record.status : 'Pending');
+      setRejectReason(record ? record.reject_reason || '' : '');
     } else {
       setCategory('Solving Skill');
       setCriteria('Support Case');
@@ -125,7 +145,7 @@ export function RecordFormModal({
       setRejectReason('');
     }
     setError(null);
-  }, [open, record]);
+  }, [open, record, cloneFrom]);
 
   async function addImageFiles(files: Array<File | Blob>) {
     if (files.length === 0) return;
@@ -183,12 +203,8 @@ export function RecordFormModal({
   function handleCategorySelect(nextCat: string) {
     setCategory(nextCat);
     if (!isEditing) {
-      if (nextCat === 'Document') {
-        setCriteria('Document');
-        setSsScore('Không tính (N/A)');
-      } else if (nextCat === 'Video Clip') {
-        setCriteria('Video Clip');
-        setSsScore('Không tính (N/A)');
+      if (nextCat === 'Doc / Clip') {
+        setCriteria('Doc / Clip');
       } else {
         setCriteria('Support Case');
         setSsScore(SS_SCORE_OPTIONS[0]);
@@ -217,9 +233,9 @@ export function RecordFormModal({
         title: title.trim(),
         category,
         description: description.trim(),
-        criteria,
-        case_id: caseId.trim(),
-        ss_score: ssScore,
+        criteria: category === 'Solving Skill' ? criteria : 'Doc / Clip',
+        case_id: category === 'Solving Skill' ? caseId.trim() : '',
+        ss_score: category === 'Solving Skill' ? ssScore : '',
         service: category === 'Solving Skill' ? service : '',
         ticket_url: ticketUrl.trim(),
         doc_url: category === 'Solving Skill' ? '' : docUrl.trim(),
@@ -247,12 +263,7 @@ export function RecordFormModal({
     ? SERVICE_OPTIONS
     : [service, ...SERVICE_OPTIONS];
 
-  const headingLabel =
-    category === 'Solving Skill'
-      ? 'Solving Skill (SS)'
-      : category === 'Document'
-        ? 'Document'
-        : 'Video Clip';
+  const headingLabel = category === 'Solving Skill' ? 'Solving Skill (SS)' : 'Doc / Clip';
 
   const inputClass =
     'block w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 focus:outline-none dark:border-slate-700 dark:bg-slate-800/90 dark:text-slate-100 dark:placeholder:text-slate-500';
@@ -264,22 +275,26 @@ export function RecordFormModal({
         <div className="sticky top-0 z-10 flex items-center justify-between border-b border-slate-100 bg-white/95 px-5 py-4 backdrop-blur-sm sm:px-6 dark:border-slate-800 dark:bg-slate-900/95">
           <div className="flex items-center gap-2.5">
             <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-amber-50 text-amber-600 dark:bg-amber-950/70 dark:text-amber-400">
-              {category === 'Document' ? (
-                <FileText className="h-5 w-5" />
-              ) : category === 'Video Clip' ? (
-                <Video className="h-5 w-5" />
-              ) : (
+              {category === 'Solving Skill' ? (
                 <Trophy className="h-5 w-5" />
+              ) : (
+                <FileText className="h-5 w-5" />
               )}
             </div>
             <div>
               <h2 className="text-base font-bold text-slate-900 sm:text-lg dark:text-white">
-                {isEditing ? `Chỉnh sửa ${headingLabel}` : `Thêm ${headingLabel}`}
+                {isEditing
+                  ? `Chỉnh sửa ${headingLabel}`
+                  : isCloning
+                    ? `Tạo lại yêu cầu ${headingLabel}`
+                    : `Thêm ${headingLabel}`}
               </h2>
               <p className="text-xs text-slate-500 dark:text-slate-400">
                 {isEditing
                   ? `Người tạo: ${record?.created_by_name}`
-                  : `Người tạo: ${user.name} • Trạng thái mặc định: Pending`}
+                  : isCloning
+                    ? 'Khởi tạo thành 1 yêu cầu mới (Pending) với toàn bộ thông tin cũ'
+                    : `Người tạo: ${user.name} • Trạng thái mặc định: Pending`}
               </p>
             </div>
           </div>
@@ -294,18 +309,25 @@ export function RecordFormModal({
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-4 p-5 sm:p-6">
+          {isCloning && cloneFrom?.reject_reason && (
+            <div className="rounded-xl border border-amber-200 bg-amber-50/80 px-3.5 py-2.5 text-xs text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/50 dark:text-amber-200">
+              <strong className="font-semibold">Góp ý từ lần bị từ chối trước:</strong>{' '}
+              {cloneFrom.reject_reason}
+            </div>
+          )}
+
           {error && (
             <div className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs text-rose-700 dark:border-rose-900/60 dark:bg-rose-950/50 dark:text-rose-300">
               {error}
             </div>
           )}
 
-          {/* Type switcher: Solving Skill / Document / Video Clip */}
+          {/* Type switcher: Solving Skill / Doc / Clip */}
           <div>
             <span className="block text-xs font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400">
               Loại duyệt
             </span>
-            <div className="mt-1.5 grid grid-cols-3 gap-2">
+            <div className="mt-1.5 grid grid-cols-2 gap-2">
               {RECORD_CATEGORIES.map((cat) => {
                 const active = category === cat;
                 return (
@@ -319,12 +341,10 @@ export function RecordFormModal({
                         : 'border-slate-200 bg-slate-50/70 text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800/60 dark:text-slate-300 dark:hover:bg-slate-800'
                     }`}
                   >
-                    {cat === 'Document' ? (
-                      <FileText className="h-4 w-4 shrink-0" />
-                    ) : cat === 'Video Clip' ? (
-                      <Video className="h-4 w-4 shrink-0" />
-                    ) : (
+                    {cat === 'Solving Skill' ? (
                       <Trophy className="h-4 w-4 shrink-0" />
+                    ) : (
+                      <FileText className="h-4 w-4 shrink-0" />
                     )}
                     <span className="truncate">{cat}</span>
                   </button>
@@ -489,14 +509,13 @@ export function RecordFormModal({
             </>
           ) : (
             <>
-              {/* Document / Video Clip fields: Tên Tài liệu | Link tài liệu | Ticket tài liệu */}
+              {/* Doc / Clip fields: Tên Doc / Clip | Link Doc / Clip | Ticket tài liệu */}
               <div>
                 <label
                   htmlFor="record-title"
                   className="block text-xs font-semibold text-slate-700 dark:text-slate-300"
                 >
-                  {category === 'Video Clip' ? 'Tên Video Clip' : 'Tên Tài liệu'}{' '}
-                  <span className="text-rose-500">*</span>
+                  Tên Doc / Clip <span className="text-rose-500">*</span>
                 </label>
                 <div className="relative mt-1.5">
                   <input
@@ -506,11 +525,7 @@ export function RecordFormModal({
                     maxLength={250}
                     value={title}
                     onChange={(e) => setTitle(e.target.value)}
-                    placeholder={
-                      category === 'Video Clip'
-                        ? 'VD: ➕ Video Demo Volt POS'
-                        : 'VD: ➕ Lot Management hoặc ➖ Nhập kho theo Lot'
-                    }
+                    placeholder="VD: Lot Management hoặc Video Demo Volt POS"
                     className={`${inputClass} pr-9`}
                   />
                   <button
@@ -529,7 +544,7 @@ export function RecordFormModal({
                   htmlFor="rec-doc-url"
                   className="block text-xs font-semibold text-slate-700 dark:text-slate-300"
                 >
-                  {category === 'Video Clip' ? 'Link Video Clip' : 'Link tài liệu'}
+                  Link Doc / Clip
                 </label>
                 <div className="relative mt-1.5">
                   <input
@@ -537,11 +552,7 @@ export function RecordFormModal({
                     type="text"
                     value={docUrl}
                     onChange={(e) => setDocUrl(e.target.value)}
-                    placeholder={
-                      category === 'Video Clip'
-                        ? 'https://canva.link/...'
-                        : 'https://docs.google.com/document/d/...'
-                    }
+                    placeholder="https://docs.google.com/... hoặc https://canva.link/..."
                     className={`${inputClass} pr-9`}
                   />
                   <button
@@ -658,8 +669,8 @@ export function RecordFormModal({
               ) : (
                 <span>
                   Nhấn <strong className="text-slate-700 dark:text-slate-200">Ctrl + V</strong> để
-                  dán trực tiếp ảnh chụp màn hình duyệt (tự động nén & lưu lên Supabase Storage để
-                  cả team cùng xem).
+                  dán trực tiếp ảnh chụp màn hình (tự động nén WebP sang mã Base64 siêu nhẹ — không
+                  tốn Supabase Storage).
                 </span>
               )}
             </div>
@@ -671,16 +682,26 @@ export function RecordFormModal({
                     key={`${idx}-${src.slice(0, 32)}`}
                     className="group relative aspect-video overflow-hidden rounded-xl border border-slate-200 bg-slate-100 dark:border-slate-700 dark:bg-slate-800"
                   >
-                    <img
-                      src={src}
-                      alt={`Ảnh đính kèm ${idx + 1}`}
-                      className="h-full w-full object-cover"
-                    />
+                    <button
+                      type="button"
+                      onClick={() => setPreviewIdx(idx)}
+                      title="Bấm để phóng to xem ảnh"
+                      className="block h-full w-full"
+                    >
+                      <img
+                        src={src}
+                        alt={`Ảnh đính kèm ${idx + 1}`}
+                        className="h-full w-full object-cover transition-transform group-hover:scale-105"
+                      />
+                      <span className="pointer-events-none absolute inset-0 flex items-center justify-center bg-slate-950/35 opacity-0 transition-opacity group-hover:opacity-100">
+                        <ZoomIn className="h-5 w-5 text-white" />
+                      </span>
+                    </button>
                     <button
                       type="button"
                       onClick={() => setImages((prev) => prev.filter((_, i) => i !== idx))}
                       title="Xóa ảnh"
-                      className="absolute right-1.5 top-1.5 flex h-6 w-6 items-center justify-center rounded-full bg-slate-900/75 text-white opacity-90 hover:bg-rose-600"
+                      className="absolute right-1.5 top-1.5 z-10 flex h-6 w-6 items-center justify-center rounded-full bg-slate-900/75 text-white opacity-90 hover:bg-rose-600"
                     >
                       <Trash2 className="h-3.5 w-3.5" />
                     </button>
@@ -762,6 +783,15 @@ export function RecordFormModal({
           </div>
         </form>
       </div>
+
+      {previewIdx !== null && images.length > 0 && (
+        <ImageLightbox
+          images={images}
+          initialIndex={previewIdx}
+          title={title || 'Xem trước ảnh đính kèm'}
+          onClose={() => setPreviewIdx(null)}
+        />
+      )}
     </div>
   );
 }

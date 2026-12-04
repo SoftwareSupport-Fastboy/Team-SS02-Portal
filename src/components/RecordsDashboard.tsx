@@ -16,6 +16,7 @@ import {
   MessageSquareWarning,
   Image as ImageIcon,
   ExternalLink,
+  CopyPlus,
 } from 'lucide-react';
 import {
   RECORD_CATEGORIES,
@@ -33,9 +34,12 @@ import { RecordFormModal } from './RecordFormModal';
 import { DenyModal } from './DenyModal';
 import { RecordDetailModal } from './RecordDetailModal';
 import { ConfirmModal } from './ConfirmModal';
+import { ImageLightbox } from './ImageLightbox';
 
 interface RecordsDashboardProps {
   user: User;
+  externalStatusFilter?: string;
+  externalStatusNonce?: number;
   onNotify: (type: 'success' | 'error', text: string) => void;
   onSessionExpired: () => void;
 }
@@ -54,6 +58,8 @@ function computeStats(list: DataRecord[]): RecordStats {
 
 export function RecordsDashboard({
   user,
+  externalStatusFilter,
+  externalStatusNonce,
   onNotify,
   onSessionExpired,
 }: RecordsDashboardProps) {
@@ -70,18 +76,30 @@ export function RecordsDashboard({
   const [selectedCategories, setSelectedCategories] = useState<string[]>([]);
   const [statusFilter, setStatusFilter] = useState<string>('');
   const [creatorFilter, setCreatorFilter] = useState<string>('');
+
+  useEffect(() => {
+    if (externalStatusNonce && externalStatusFilter !== undefined) {
+      setStatusFilter(externalStatusFilter);
+    }
+  }, [externalStatusFilter, externalStatusNonce]);
   const [dateFrom, setDateFrom] = useState<string>('');
   const [dateTo, setDateTo] = useState<string>('');
 
   // Modals & action state
   const [formOpen, setFormOpen] = useState(false);
   const [editingRecord, setEditingRecord] = useState<DataRecord | null>(null);
+  const [cloningRecord, setCloningRecord] = useState<DataRecord | null>(null);
   const [formSubmitting, setFormSubmitting] = useState(false);
 
   const [denyingRecord, setDenyingRecord] = useState<DataRecord | null>(null);
   const [reviewingId, setReviewingId] = useState<string | null>(null);
 
   const [viewingRecord, setViewingRecord] = useState<DataRecord | null>(null);
+  const [lightboxState, setLightboxState] = useState<{
+    images: string[];
+    index: number;
+    title: string;
+  } | null>(null);
 
   const [deletingRecord, setDeletingRecord] = useState<DataRecord | null>(null);
 
@@ -206,11 +224,19 @@ export function RecordsDashboard({
 
   function handleOpenCreate() {
     setEditingRecord(null);
+    setCloningRecord(null);
     setFormOpen(true);
   }
 
   function handleOpenEdit(record: DataRecord) {
+    setCloningRecord(null);
     setEditingRecord(record);
+    setFormOpen(true);
+  }
+
+  function handleOpenResubmit(record: DataRecord) {
+    setEditingRecord(null);
+    setCloningRecord(record);
     setFormOpen(true);
   }
 
@@ -230,6 +256,7 @@ export function RecordsDashboard({
       }
       setFormOpen(false);
       setEditingRecord(null);
+      setCloningRecord(null);
     } catch (err) {
       if (err instanceof ApiError && (err.status === 401 || err.code === 'NOT_WHITELISTED')) {
         onSessionExpired();
@@ -661,6 +688,9 @@ export function RecordsDashboard({
                 <tbody className="divide-y divide-slate-100 bg-white dark:divide-slate-800/80 dark:bg-slate-900">
                   {records.map((rec) => {
                     const canModify = canEditOrDeleteRecord(user, rec);
+                    const canResubmit =
+                      rec.status === 'Denied' &&
+                      rec.created_by_email.toLowerCase() === user.email.toLowerCase();
                     const isBusy = reviewingId === rec.id;
 
                     return (
@@ -700,10 +730,21 @@ export function RecordsDashboard({
                                 </span>
                               )}
                               {rec.images && rec.images.length > 0 && (
-                                <span className="inline-flex items-center gap-1 rounded-md bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-700 dark:bg-amber-950/60 dark:text-amber-300">
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setLightboxState({
+                                      images: rec.images!,
+                                      index: 0,
+                                      title: rec.title,
+                                    })
+                                  }
+                                  title="Bấm để xem ảnh đính kèm"
+                                  className="inline-flex items-center gap-1 rounded-md bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-700 transition-colors hover:bg-amber-100 dark:bg-amber-950/60 dark:text-amber-300 dark:hover:bg-amber-900/70"
+                                >
                                   <ImageIcon className="h-3 w-3" />
-                                  {rec.images.length}
-                                </span>
+                                  {rec.images.length} ảnh
+                                </button>
                               )}
                               {rec.ss_score && rec.category === 'Solving Skill' && (
                                 <span className="inline-flex items-center rounded-md bg-violet-50 px-2 py-0.5 text-[11px] font-medium text-violet-700 dark:bg-violet-950/60 dark:text-violet-300">
@@ -721,7 +762,7 @@ export function RecordsDashboard({
                                   rel="noopener noreferrer"
                                   className="inline-flex items-center gap-0.5 rounded-md bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700 hover:underline dark:bg-emerald-950/60 dark:text-emerald-300"
                                 >
-                                  {rec.category === 'Video Clip' ? 'Xem Video' : 'Link tài liệu'}
+                                  Link Doc / Clip
                                   <ExternalLink className="h-3 w-3" />
                                 </a>
                               )}
@@ -753,6 +794,18 @@ export function RecordsDashboard({
                                   <strong className="font-semibold">Lý do:</strong>{' '}
                                   {rec.reject_reason}
                                 </span>
+                              </div>
+                            )}
+                            {canResubmit && (
+                              <div className="mt-1">
+                                <button
+                                  type="button"
+                                  onClick={() => handleOpenResubmit(rec)}
+                                  className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-50 px-2.5 py-1.5 text-xs font-semibold text-indigo-700 ring-1 ring-inset ring-indigo-200 transition-colors hover:bg-indigo-600 hover:text-white dark:bg-indigo-950/70 dark:text-indigo-300 dark:ring-indigo-800/80 dark:hover:bg-indigo-600 dark:hover:text-white"
+                                >
+                                  <CopyPlus className="h-3.5 w-3.5" />
+                                  <span>Tạo lại yêu cầu mới</span>
+                                </button>
                               </div>
                             )}
                           </div>
@@ -796,32 +849,28 @@ export function RecordsDashboard({
 
                         <td className="whitespace-nowrap px-5 py-4 align-top text-right">
                           <div className="inline-flex items-center justify-end gap-1.5">
-                            {isReviewer && (
+                            {isReviewer && rec.status === 'Pending' && (
                               <>
-                                {rec.status !== 'Approved' && (
-                                  <button
-                                    type="button"
-                                    disabled={isBusy}
-                                    onClick={() => handleQuickApprove(rec)}
-                                    title="Approve (Duyệt)"
-                                    className="inline-flex items-center gap-1 rounded-lg bg-emerald-50 px-2.5 py-1.5 text-xs font-semibold text-emerald-700 ring-1 ring-inset ring-emerald-200 transition-colors hover:bg-emerald-600 hover:text-white disabled:opacity-50 dark:bg-emerald-950/60 dark:text-emerald-300 dark:ring-emerald-800/80 dark:hover:bg-emerald-600 dark:hover:text-white"
-                                  >
-                                    <Check className="h-3.5 w-3.5" />
-                                    <span>Approve</span>
-                                  </button>
-                                )}
-                                {rec.status !== 'Denied' && (
-                                  <button
-                                    type="button"
-                                    disabled={isBusy}
-                                    onClick={() => setDenyingRecord(rec)}
-                                    title="Deny (Từ chối)"
-                                    className="inline-flex items-center gap-1 rounded-lg bg-rose-50 px-2.5 py-1.5 text-xs font-semibold text-rose-700 ring-1 ring-inset ring-rose-200 transition-colors hover:bg-rose-600 hover:text-white disabled:opacity-50 dark:bg-rose-950/60 dark:text-rose-300 dark:ring-rose-800/80 dark:hover:bg-rose-600 dark:hover:text-white"
-                                  >
-                                    <X className="h-3.5 w-3.5" />
-                                    <span>Deny</span>
-                                  </button>
-                                )}
+                                <button
+                                  type="button"
+                                  disabled={isBusy}
+                                  onClick={() => handleQuickApprove(rec)}
+                                  title="Approve (Duyệt)"
+                                  className="inline-flex items-center gap-1 rounded-lg bg-emerald-50 px-2.5 py-1.5 text-xs font-semibold text-emerald-700 ring-1 ring-inset ring-emerald-200 transition-colors hover:bg-emerald-600 hover:text-white disabled:opacity-50 dark:bg-emerald-950/60 dark:text-emerald-300 dark:ring-emerald-800/80 dark:hover:bg-emerald-600 dark:hover:text-white"
+                                >
+                                  <Check className="h-3.5 w-3.5" />
+                                  <span>Approve</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={isBusy}
+                                  onClick={() => setDenyingRecord(rec)}
+                                  title="Deny (Từ chối)"
+                                  className="inline-flex items-center gap-1 rounded-lg bg-rose-50 px-2.5 py-1.5 text-xs font-semibold text-rose-700 ring-1 ring-inset ring-rose-200 transition-colors hover:bg-rose-600 hover:text-white disabled:opacity-50 dark:bg-rose-950/60 dark:text-rose-300 dark:ring-rose-800/80 dark:hover:bg-rose-600 dark:hover:text-white"
+                                >
+                                  <X className="h-3.5 w-3.5" />
+                                  <span>Deny</span>
+                                </button>
                               </>
                             )}
 
@@ -868,6 +917,9 @@ export function RecordsDashboard({
           <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:hidden">
             {records.map((rec) => {
               const canModify = canEditOrDeleteRecord(user, rec);
+              const canResubmit =
+                rec.status === 'Denied' &&
+                rec.created_by_email.toLowerCase() === user.email.toLowerCase();
               const isBusy = reviewingId === rec.id;
 
               return (
@@ -891,10 +943,21 @@ export function RecordsDashboard({
                         </span>
                       )}
                       {rec.images && rec.images.length > 0 && (
-                        <span className="inline-flex items-center gap-1 rounded-md bg-amber-50 px-2 py-0.5 text-[11px] font-medium text-amber-700 dark:bg-amber-950/60 dark:text-amber-300">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setLightboxState({
+                              images: rec.images!,
+                              index: 0,
+                              title: rec.title,
+                            })
+                          }
+                          title="Bấm để xem ảnh đính kèm"
+                          className="inline-flex items-center gap-1 rounded-md bg-amber-50 px-2 py-0.5 text-[11px] font-semibold text-amber-700 hover:bg-amber-100 dark:bg-amber-950/60 dark:text-amber-300 dark:hover:bg-amber-900/70"
+                        >
                           <ImageIcon className="h-3 w-3" />
-                          {rec.images.length}
-                        </span>
+                          {rec.images.length} ảnh
+                        </button>
                       )}
                       {rec.doc_url && (
                         <a
@@ -907,7 +970,7 @@ export function RecordsDashboard({
                           rel="noopener noreferrer"
                           className="inline-flex items-center gap-0.5 rounded-md bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700 hover:underline dark:bg-emerald-950/60 dark:text-emerald-300"
                         >
-                          {rec.category === 'Video Clip' ? 'Video' : 'Doc'}
+                          Doc / Clip
                           <ExternalLink className="h-3 w-3" />
                         </a>
                       )}
@@ -963,26 +1026,37 @@ export function RecordsDashboard({
                   </div>
 
                   <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-slate-100 pt-3 dark:border-slate-800">
-                    {isReviewer && rec.status !== 'Approved' && (
-                      <button
-                        type="button"
-                        disabled={isBusy}
-                        onClick={() => handleQuickApprove(rec)}
-                        className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-3 py-2 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
-                      >
-                        <Check className="h-3.5 w-3.5" />
-                        Approve
-                      </button>
+                    {isReviewer && rec.status === 'Pending' && (
+                      <>
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={() => handleQuickApprove(rec)}
+                          className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-3 py-2 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
+                        >
+                          <Check className="h-3.5 w-3.5" />
+                          Approve
+                        </button>
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={() => setDenyingRecord(rec)}
+                          className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-rose-600 px-3 py-2 text-xs font-semibold text-white hover:bg-rose-700 disabled:opacity-50"
+                        >
+                          <X className="h-3.5 w-3.5" />
+                          Deny
+                        </button>
+                      </>
                     )}
-                    {isReviewer && rec.status !== 'Denied' && (
+
+                    {canResubmit && (
                       <button
                         type="button"
-                        disabled={isBusy}
-                        onClick={() => setDenyingRecord(rec)}
-                        className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-rose-600 px-3 py-2 text-xs font-semibold text-white hover:bg-rose-700 disabled:opacity-50"
+                        onClick={() => handleOpenResubmit(rec)}
+                        className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-indigo-600 px-3 py-2 text-xs font-semibold text-white hover:bg-indigo-700"
                       >
-                        <X className="h-3.5 w-3.5" />
-                        Deny
+                        <CopyPlus className="h-3.5 w-3.5" />
+                        Tạo lại yêu cầu mới
                       </button>
                     )}
 
@@ -1028,11 +1102,13 @@ export function RecordsDashboard({
         open={formOpen}
         user={user}
         record={editingRecord}
+        cloneFrom={cloningRecord}
         submitting={formSubmitting}
         onSubmit={handleFormSubmit}
         onClose={() => {
           setFormOpen(false);
           setEditingRecord(null);
+          setCloningRecord(null);
         }}
       />
 
@@ -1051,6 +1127,7 @@ export function RecordsDashboard({
         onDelete={setDeletingRecord}
         onApprove={handleQuickApprove}
         onDeny={setDenyingRecord}
+        onResubmit={handleOpenResubmit}
       />
 
       <ConfirmModal
@@ -1066,6 +1143,15 @@ export function RecordsDashboard({
         onConfirm={handleConfirmDelete}
         onCancel={() => setDeletingRecord(null)}
       />
+
+      {lightboxState && (
+        <ImageLightbox
+          images={lightboxState.images}
+          initialIndex={lightboxState.index}
+          title={lightboxState.title}
+          onClose={() => setLightboxState(null)}
+        />
+      )}
     </div>
   );
 }

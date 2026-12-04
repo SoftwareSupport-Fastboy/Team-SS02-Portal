@@ -1,16 +1,27 @@
-import { LogOut, LayoutDashboard, Users, Settings, Pencil, Eye } from 'lucide-react';
+import {
+  LogOut,
+  LayoutDashboard,
+  Users,
+  Settings,
+  Pencil,
+  Eye,
+  MessageSquareText,
+} from 'lucide-react';
 import {
   getRoleLabel,
   isManagerOrAdmin,
   USER_ROLES,
+  type NotificationSummary,
+  type RecordStatus,
   type User,
   type UserRole,
 } from '../../shared/types';
 import { RoleBadge } from './Badges';
 import { BrandLogo } from './BrandLogo';
+import { NotificationBell } from './NotificationBell';
 import { getInitials } from '../lib/format';
 
-export type ActiveTab = 'records' | 'team' | 'settings';
+export type ActiveTab = 'records' | 'team' | 'feedback' | 'settings';
 
 interface HeaderProps {
   user: User;
@@ -19,6 +30,8 @@ interface HeaderProps {
   onViewAsChange?: (role: UserRole) => void;
   activeTab: ActiveTab;
   onTabChange: (tab: ActiveTab) => void;
+  notifications: NotificationSummary;
+  onNotificationNavigate: (tab: ActiveTab, statusFilter?: RecordStatus | '') => void;
   onEditProfile: () => void;
   onLogout: () => void;
   loggingOut?: boolean;
@@ -31,15 +44,23 @@ export function Header({
   onViewAsChange,
   activeTab,
   onTabChange,
+  notifications,
+  onNotificationNavigate,
   onEditProfile,
   onLogout,
   loggingOut = false,
 }: HeaderProps) {
   const canManageTeam = isManagerOrAdmin(user.role);
 
-  const navItems: Array<{ id: ActiveTab; label: string; icon: typeof LayoutDashboard }> = [
+  const navItems: Array<{ id: ActiveTab; label: string; icon: typeof LayoutDashboard; badge?: number }> = [
     { id: 'records', label: 'Duyệt Doc / Clip / SS', icon: LayoutDashboard },
     ...(canManageTeam ? [{ id: 'team' as const, label: 'Nhân sự', icon: Users }] : []),
+    {
+      id: 'feedback',
+      label: 'Góp ý',
+      icon: MessageSquareText,
+      badge: notifications.openFeedbacks > 0 ? notifications.openFeedbacks : undefined,
+    },
     { id: 'settings', label: 'Setting', icon: Settings },
   ];
 
@@ -78,14 +99,25 @@ export function Header({
                   >
                     <Icon className="h-4 w-4 shrink-0" />
                     <span>{item.label}</span>
+                    {item.badge !== undefined && (
+                      <span className="ml-0.5 rounded-full bg-indigo-100 px-1.5 py-0.2 text-[10px] font-bold text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300">
+                        {item.badge}
+                      </span>
+                    )}
                   </button>
                 );
               })}
             </nav>
           </div>
 
-          {/* Admin View-As Switcher + User Info + Logout */}
+          {/* Admin View-As Switcher + Notification Bell + User Info + Logout */}
           <div className="flex shrink-0 items-center gap-2 sm:gap-2.5">
+            <NotificationBell
+              role={user.role}
+              summary={notifications}
+              onNavigate={onNotificationNavigate}
+            />
+
             {isRealAdmin && onViewAsChange && (
               <div
                 title="Chuyển nhanh giao diện theo vai trò"
@@ -172,6 +204,11 @@ export function Header({
               >
                 <Icon className="h-3.5 w-3.5 shrink-0" />
                 <span>{item.label}</span>
+                {item.badge !== undefined && (
+                  <span className="rounded-full bg-indigo-100 px-1.5 text-[10px] font-bold text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300">
+                    {item.badge}
+                  </span>
+                )}
               </button>
             );
           })}

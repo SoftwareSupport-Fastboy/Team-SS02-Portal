@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import {
   X,
   Calendar,
@@ -10,6 +11,8 @@ import {
   ExternalLink,
   Image as ImageIcon,
   Check,
+  ZoomIn,
+  CopyPlus,
 } from 'lucide-react';
 import {
   canEditOrDeleteRecord,
@@ -19,6 +22,7 @@ import {
 } from '../../shared/types';
 import { StatusBadge } from './Badges';
 import { formatDateTime } from '../lib/format';
+import { ImageLightbox } from './ImageLightbox';
 
 interface RecordDetailModalProps {
   record: DataRecord | null;
@@ -28,6 +32,7 @@ interface RecordDetailModalProps {
   onDelete: (record: DataRecord) => void;
   onApprove: (record: DataRecord) => void;
   onDeny: (record: DataRecord) => void;
+  onResubmit: (record: DataRecord) => void;
 }
 
 export function RecordDetailModal({
@@ -38,11 +43,17 @@ export function RecordDetailModal({
   onDelete,
   onApprove,
   onDeny,
+  onResubmit,
 }: RecordDetailModalProps) {
+  const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
+
   if (!record) return null;
 
   const isReviewer = isManagerOrAdmin(user.role);
   const canModify = canEditOrDeleteRecord(user, record);
+  const canResubmit =
+    record.status === 'Denied' &&
+    record.created_by_email.toLowerCase() === user.email.toLowerCase();
   const images = Array.isArray(record.images) ? record.images : [];
 
   return (
@@ -118,7 +129,7 @@ export function RecordDetailModal({
               {record.doc_url && (
                 <div className="border-t border-slate-200/70 pt-2.5 sm:col-span-3 dark:border-slate-700/70">
                   <span className="block text-slate-400 dark:text-slate-500">
-                    {record.category === 'Video Clip' ? 'Link Video Clip' : 'Link tài liệu'}
+                    Link Doc / Clip
                   </span>
                   <a
                     href={
@@ -173,23 +184,28 @@ export function RecordDetailModal({
             <div>
               <h3 className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-slate-400 dark:text-slate-500">
                 <ImageIcon className="h-3.5 w-3.5" />
-                Ảnh đính kèm ({images.length})
+                Ảnh đính kèm ({images.length}) — bấm để phóng to / xoay / tải
               </h3>
               <div className="mt-2 grid grid-cols-2 gap-3 sm:grid-cols-3">
                 {images.map((src, idx) => (
-                  <a
+                  <button
                     key={`${idx}-${src.slice(0, 32)}`}
-                    href={src}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="group overflow-hidden rounded-xl border border-slate-200 bg-slate-100 dark:border-slate-700 dark:bg-slate-800"
+                    type="button"
+                    onClick={() => setLightboxIndex(idx)}
+                    className="group relative overflow-hidden rounded-xl border border-slate-200 bg-slate-100 text-left dark:border-slate-700 dark:bg-slate-800"
                   >
                     <img
                       src={src}
                       alt={`Ảnh minh chứng ${idx + 1}`}
-                      className="aspect-video w-full object-cover transition-transform group-hover:scale-105"
+                      className="aspect-video w-full object-cover transition-transform duration-200 group-hover:scale-105"
                     />
-                  </a>
+                    <span className="pointer-events-none absolute inset-0 flex items-center justify-center bg-slate-950/35 opacity-0 transition-opacity group-hover:opacity-100">
+                      <span className="inline-flex items-center gap-1 rounded-full bg-slate-900/80 px-2.5 py-1 text-[11px] font-semibold text-white">
+                        <ZoomIn className="h-3.5 w-3.5" />
+                        Xem lớn
+                      </span>
+                    </span>
+                  </button>
                 ))}
               </div>
             </div>
@@ -248,35 +264,45 @@ export function RecordDetailModal({
 
         <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 bg-slate-50/50 px-6 py-4 dark:border-slate-800 dark:bg-slate-800/30">
           <div className="flex flex-wrap items-center gap-2">
-            {isReviewer && (
+            {isReviewer && record.status === 'Pending' && (
               <>
-                {record.status !== 'Approved' && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      onClose();
-                      onApprove(record);
-                    }}
-                    className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-semibold text-white shadow-xs hover:bg-emerald-700"
-                  >
-                    <CheckCircle2 className="h-4 w-4" />
-                    Approve
-                  </button>
-                )}
-                {record.status !== 'Denied' && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      onClose();
-                      onDeny(record);
-                    }}
-                    className="inline-flex items-center gap-1.5 rounded-xl bg-rose-600 px-3.5 py-2 text-xs font-semibold text-white shadow-xs hover:bg-rose-700"
-                  >
-                    <XCircle className="h-4 w-4" />
-                    Deny
-                  </button>
-                )}
+                <button
+                  type="button"
+                  onClick={() => {
+                    onClose();
+                    onApprove(record);
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-semibold text-white shadow-xs hover:bg-emerald-700"
+                >
+                  <CheckCircle2 className="h-4 w-4" />
+                  Approve
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    onClose();
+                    onDeny(record);
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded-xl bg-rose-600 px-3.5 py-2 text-xs font-semibold text-white shadow-xs hover:bg-rose-700"
+                >
+                  <XCircle className="h-4 w-4" />
+                  Deny
+                </button>
               </>
+            )}
+
+            {canResubmit && (
+              <button
+                type="button"
+                onClick={() => {
+                  onClose();
+                  onResubmit(record);
+                }}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-3.5 py-2 text-xs font-semibold text-white shadow-xs hover:bg-indigo-700"
+              >
+                <CopyPlus className="h-4 w-4" />
+                Tạo lại yêu cầu mới
+              </button>
             )}
           </div>
 
@@ -317,6 +343,15 @@ export function RecordDetailModal({
           </div>
         </div>
       </div>
+
+      {lightboxIndex !== null && images.length > 0 && (
+        <ImageLightbox
+          images={images}
+          initialIndex={lightboxIndex}
+          title={record.title}
+          onClose={() => setLightboxIndex(null)}
+        />
+      )}
     </div>
   );
 }

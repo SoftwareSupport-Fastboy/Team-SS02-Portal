@@ -2,6 +2,8 @@ import type { RealtimeChannel } from '@supabase/supabase-js';
 import type {
   AuthSessionResponse,
   DataRecord,
+  FeedbackItem,
+  FeedbackStatus,
   RecordStats,
   RecordStatus,
   User,
@@ -57,10 +59,14 @@ function normalizeRecord(row: Record<string, unknown>): DataRecord {
     ? rawImages.filter((x): x is string => typeof x === 'string' && x.length > 0)
     : [];
 
+  const rawCategory = String(row.category || 'Solving Skill');
+  const category =
+    rawCategory === 'Document' || rawCategory === 'Video Clip' ? 'Doc / Clip' : rawCategory;
+
   return {
     id: String(row.id),
     title: String(row.title || ''),
-    category: String(row.category || 'Solving Skill'),
+    category,
     description: String(row.description || ''),
     status: (row.status as RecordStatus) || 'Pending',
     reject_reason: row.reject_reason ? String(row.reject_reason) : null,
@@ -94,56 +100,35 @@ function normalizeUser(row: Record<string, unknown>): User {
   };
 }
 
-function dataUrlToBlob(dataUrl: string): { blob: Blob; ext: string } | null {
-  const match = dataUrl.match(/^data:(image\/[a-zA-Z0-9.+-]+);base64,(.+)$/);
-  if (!match) return null;
-  const mime = match[1];
-  const base64 = match[2];
-  const binary = atob(base64);
-  const bytes = new Uint8Array(binary.length);
-  for (let i = 0; i < binary.length; i++) {
-    bytes[i] = binary.charCodeAt(i);
-  }
-  const ext = mime.includes('png') ? 'png' : mime.includes('webp') ? 'webp' : 'jpg';
-  return { blob: new Blob([bytes], { type: mime }), ext };
+function normalizeFeedback(row: Record<string, unknown>): FeedbackItem {
+  return {
+    id: String(row.id),
+    title: String(row.title || ''),
+    category: String(row.category || 'Cải tiến hệ thống'),
+    content: String(row.content || ''),
+    status: (row.status as FeedbackStatus) || 'Open',
+    admin_reply: row.admin_reply ? String(row.admin_reply) : null,
+    replied_by_name: row.replied_by_name ? String(row.replied_by_name) : null,
+    replied_by_email: row.replied_by_email ? String(row.replied_by_email) : null,
+    replied_at: row.replied_at ? String(row.replied_at) : null,
+    created_by_name: String(row.created_by_name || ''),
+    created_by_email: String(row.created_by_email || '').toLowerCase(),
+    created_by_role: (row.created_by_role as UserRole) || 'User',
+    created_at: String(row.created_at || ''),
+    updated_at: String(row.updated_at || ''),
+  };
 }
 
-async function uploadImagesToStorage(images?: string[]): Promise<string[]> {
+function sanitizeInlineImages(images?: string[]): string[] {
   if (!images || images.length === 0) return [];
-  const client = requireClient();
-
-  const uploaded = await Promise.all(
-    images.slice(0, 8).map(async (item) => {
-      const trimmed = item.trim();
-      if (!trimmed) return null;
-      if (/^https?:\/\//i.test(trimmed)) return trimmed;
-
-      const parsed = dataUrlToBlob(trimmed);
-      if (!parsed) return null;
-
-      const uniquePart =
-        typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
-          ? crypto.randomUUID()
-          : Math.random().toString(36).slice(2, 12);
-      const filePath = `uploads/${Date.now()}_${uniquePart}.${parsed.ext}`;
-      const { error } = await client.storage
-        .from('record-images')
-        .upload(filePath, parsed.blob, {
-          contentType: parsed.blob.type,
-          cacheControl: '3600',
-          upsert: false,
-        });
-
-      if (error) {
-        throw new ApiError(`Không thể tải ảnh lên Storage: ${error.message}`, 500);
-      }
-
-      const { data: pub } = client.storage.from('record-images').getPublicUrl(filePath);
-      return pub.publicUrl;
-    })
-  );
-
-  return uploaded.filter((u): u is string => Boolean(u));
+  return images
+    .slice(0, 8)
+    .map((item) => item.trim())
+    .filter(
+      (item) =>
+        item.length > 0 &&
+        (/^data:image\/[a-zA-Z0-9.+-]+;base64,/.test(item) || /^https?:\/\//i.test(item))
+    );
 }
 
 export interface RecordInputPayload {
@@ -324,7 +309,7 @@ export const api = {
 
   async createRecord(payload: RecordInputPayload): Promise<{ record: DataRecord }> {
     const client = requireClient();
-    const uploadedImages = await uploadImagesToStorage(payload.images);
+    const inlineImages = sanitizeInlineImages(payload.images);
 
     const { data, error } = await client
       .from(RECORDS_TABLE)
@@ -339,7 +324,7 @@ export const api = {
         ticket_url: payload.ticket_url || '',
         doc_url: payload.doc_url || '',
         is_solved: Boolean(payload.is_solved),
-        images: uploadedImages,
+        images: inlineImages,
         // Trigger overwrites these securely from DB user & forces Pending
         created_by_name: '',
         created_by_email: '',
@@ -356,7 +341,7 @@ export const api = {
 
   async updateRecord(id: string, payload: RecordInputPayload): Promise<{ record: DataRecord }> {
     const client = requireClient();
-    const uploadedImages = await uploadImagesToStorage(payload.images);
+    const inlineImages = sanitizeInlineImages(payload.images);
 
     const updateBody: Record<string, unknown> = {
       title: payload.title.trim(),
@@ -369,7 +354,7 @@ export const api = {
       ticket_url: payload.ticket_url || '',
       doc_url: payload.doc_url || '',
       is_solved: Boolean(payload.is_solved),
-      images: uploadedImages,
+      images: inlineImages,
     };
 
     if (payload.status) {
@@ -490,6 +475,89 @@ export const api = {
       throw mapSupabaseError(error, 'Không thể xóa nhân viên.');
     }
     return { ok: true, id };
+  },
+
+  async getFeedbacks(): Promise<{ feedbacks: FeedbackItem[] }> {
+    const client = requireClient();
+    const { data, error } = await client
+      .from('feedbacks')
+      .select('*')
+      .order('created_at', { ascending: false });
+
+    if (error) {
+      throw mapSupabaseError(error, 'Không thể tải danh sách góp ý.');
+    }
+    return {
+      feedbacks: (data || []).map((f) => normalizeFeedback(f as Record<string, unknown>)),
+    };
+  },
+
+  async createFeedback(payload: {
+    title: string;
+    category: string;
+    content: string;
+  }): Promise<{ feedback: FeedbackItem }> {
+    const client = requireClient();
+    const { data, error } = await client
+      .from('feedbacks')
+      .insert({
+        title: payload.title.trim(),
+        category: payload.category,
+        content: payload.content.trim(),
+        created_by_name: '',
+        created_by_email: '',
+        created_by_role: 'User',
+      })
+      .select('*')
+      .single();
+
+    if (error || !data) {
+      throw mapSupabaseError(error, 'Không thể gửi góp ý.');
+    }
+    return { feedback: normalizeFeedback(data) };
+  },
+
+  async replyFeedback(id: string, adminReply: string): Promise<{ feedback: FeedbackItem }> {
+    const client = requireClient();
+    const { data, error } = await client
+      .from('feedbacks')
+      .update({ admin_reply: adminReply.trim() })
+      .eq('id', id)
+      .select('*')
+      .single();
+
+    if (error || !data) {
+      throw mapSupabaseError(error, 'Không thể gửi phản hồi.');
+    }
+    return { feedback: normalizeFeedback(data) };
+  },
+
+  async deleteFeedback(id: string): Promise<{ ok: boolean; id: string }> {
+    const client = requireClient();
+    const { error } = await client.from('feedbacks').delete().eq('id', id);
+    if (error) {
+      throw mapSupabaseError(error, 'Không thể xóa góp ý.');
+    }
+    return { ok: true, id };
+  },
+
+  subscribeToFeedbacks(onChange: () => void): (() => void) | undefined {
+    const client = supabase;
+    if (!client) return undefined;
+    const channel: RealtimeChannel = client
+      .channel('ss02-feedbacks-realtime')
+      .on(
+        'postgres_changes',
+        { event: '*', schema: 'public', table: 'feedbacks' },
+        () => {
+          onChange();
+        }
+      )
+      .subscribe();
+
+    return () => {
+      client.removeChannel(channel);
+    };
   },
 
   subscribeToRecords(onChange: () => void): (() => void) | undefined {
