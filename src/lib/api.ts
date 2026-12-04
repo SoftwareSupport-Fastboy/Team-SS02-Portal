@@ -225,7 +225,7 @@ export const api = {
         .from('users')
         .update({ avatar_url: picture })
         .eq('id', user.id)
-        .then(() => {});
+        .then(() => { });
       user.avatar_url = picture;
     }
 
