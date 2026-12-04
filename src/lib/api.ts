@@ -14,7 +14,8 @@ export const GOOGLE_CLIENT_ID = (
 
 export const APPS_SCRIPT_URL = (import.meta.env.VITE_APPS_SCRIPT_URL || '').trim();
 
-const TOKEN_STORAGE_KEY = 'ss02_google_id_token';
+const SESSION_STORAGE_KEY = 'ss02_session_token';
+const PENDING_ID_TOKEN_KEY = 'ss02_pending_google_id_token';
 
 export class ApiError extends Error {
   status: number;
@@ -27,9 +28,25 @@ export class ApiError extends Error {
   }
 }
 
+export function getStoredSessionToken(): string | null {
+  try {
+    return localStorage.getItem(SESSION_STORAGE_KEY);
+  } catch {
+    return null;
+  }
+}
+
+export function setStoredSessionToken(token: string): void {
+  try {
+    localStorage.setItem(SESSION_STORAGE_KEY, token);
+  } catch {
+    // Ignore storage quota/privacy mode errors
+  }
+}
+
 export function getStoredIdToken(): string | null {
   try {
-    return sessionStorage.getItem(TOKEN_STORAGE_KEY);
+    return sessionStorage.getItem(PENDING_ID_TOKEN_KEY);
   } catch {
     return null;
   }
@@ -37,7 +54,7 @@ export function getStoredIdToken(): string | null {
 
 export function setStoredIdToken(token: string): void {
   try {
-    sessionStorage.setItem(TOKEN_STORAGE_KEY, token);
+    sessionStorage.setItem(PENDING_ID_TOKEN_KEY, token);
   } catch {
     // Ignore storage quota/privacy mode errors
   }
@@ -45,7 +62,9 @@ export function setStoredIdToken(token: string): void {
 
 export function clearStoredIdToken(): void {
   try {
-    sessionStorage.removeItem(TOKEN_STORAGE_KEY);
+    localStorage.removeItem(SESSION_STORAGE_KEY);
+    sessionStorage.removeItem(PENDING_ID_TOKEN_KEY);
+    sessionStorage.removeItem('ss02_google_id_token');
   } catch {
     // Ignore
   }
@@ -61,7 +80,8 @@ async function callAppsScript<T>(action: string, payload: Record<string, unknown
   }
 
   const idToken = getStoredIdToken();
-  if (!idToken) {
+  const sessionToken = getStoredSessionToken();
+  if (!idToken && !sessionToken) {
     throw new ApiError('Vui lòng đăng nhập bằng tài khoản Google.', 401, 'UNAUTHENTICATED');
   }
 
@@ -73,7 +93,11 @@ async function callAppsScript<T>(action: string, payload: Record<string, unknown
       headers: {
         'Content-Type': 'text/plain;charset=utf-8',
       },
-      body: JSON.stringify({ action, idToken, payload }),
+      body: JSON.stringify({
+        action,
+        ...(idToken ? { idToken } : { sessionToken }),
+        payload,
+      }),
     });
   } catch {
     throw new ApiError(
@@ -140,8 +164,9 @@ export const api = {
   },
 
   async getSession(): Promise<AuthSessionResponse> {
-    const token = getStoredIdToken();
-    if (!token) {
+    const idToken = getStoredIdToken();
+    const sessionToken = getStoredSessionToken();
+    if (!idToken && !sessionToken) {
       return {
         authenticated: false,
         authorized: false,
@@ -150,7 +175,16 @@ export const api = {
     }
 
     try {
-      return await callAppsScript<AuthSessionResponse>('session');
+      const res = await callAppsScript<AuthSessionResponse>('session');
+      if (res.sessionToken) {
+        setStoredSessionToken(res.sessionToken);
+        try {
+          sessionStorage.removeItem(PENDING_ID_TOKEN_KEY);
+        } catch {
+          // Ignore
+        }
+      }
+      return res;
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) {
         return {

@@ -103,6 +103,7 @@ export interface AuthSessionResponse {
     name: string;
     picture?: string;
   };
+  sessionToken?: string;
   oauthMode: 'google' | 'dev_simulator';
 }
 
