@@ -89,8 +89,7 @@ export function RecordsDashboard({
       setStatusFilter(externalStatusFilter);
     }
   }, [externalStatusFilter, externalStatusNonce]);
-  const [dateFrom, setDateFrom] = useState<string>('');
-  const [dateTo, setDateTo] = useState<string>('');
+  const [monthFilter, setMonthFilter] = useState<string>('');
 
   // Modals & action state
   const [formOpen, setFormOpen] = useState(false);
@@ -259,9 +258,8 @@ export function RecordsDashboard({
           return false;
         }
       }
-      const day = String(rec.created_at || '').slice(0, 10);
-      if (dateFrom && day < dateFrom) return false;
-      if (dateTo && day > dateTo) return false;
+      const month = String(rec.created_at || '').slice(0, 7);
+      if (monthFilter && month !== monthFilter) return false;
       if (q) {
         const hay = [
           rec.title,
@@ -281,7 +279,7 @@ export function RecordsDashboard({
       }
       return true;
     });
-  }, [allRecords, search, selectedCategories, statusFilter, creatorFilter, dateFrom, dateTo, isReviewer]);
+  }, [allRecords, search, selectedCategories, statusFilter, creatorFilter, monthFilter, isReviewer]);
 
   const hasActiveFilters = useMemo(
     () =>
@@ -290,10 +288,9 @@ export function RecordsDashboard({
           selectedCategories.length > 0 ||
           statusFilter ||
           creatorFilter ||
-          dateFrom ||
-          dateTo
+          monthFilter
       ),
-    [search, selectedCategories, statusFilter, creatorFilter, dateFrom, dateTo]
+    [search, selectedCategories, statusFilter, creatorFilter, monthFilter]
   );
 
   function toggleCategory(cat: string) {
@@ -307,8 +304,7 @@ export function RecordsDashboard({
     setSelectedCategories([]);
     setStatusFilter('');
     setCreatorFilter('');
-    setDateFrom('');
-    setDateTo('');
+    setMonthFilter('');
   }
 
   function handleOpenCreate() {
@@ -811,7 +807,7 @@ export function RecordsDashboard({
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-12">
           {/* Search */}
           <div
-            className={`relative sm:col-span-2 ${isReviewer ? 'lg:col-span-4' : 'lg:col-span-6'}`}
+            className={`relative sm:col-span-2 ${isReviewer ? 'lg:col-span-5' : 'lg:col-span-7'}`}
           >
             <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400 dark:text-slate-500" />
             <input
@@ -847,7 +843,7 @@ export function RecordsDashboard({
           )}
 
           {/* Status filter */}
-          <div className="lg:col-span-2">
+          <div className={isReviewer ? 'lg:col-span-2' : 'lg:col-span-3'}>
             <select
               aria-label="Lọc theo trạng thái"
               value={statusFilter}
@@ -863,25 +859,15 @@ export function RecordsDashboard({
             </select>
           </div>
 
-          {/* Date range */}
-          <div
-            className={`grid grid-cols-2 gap-2 ${isReviewer ? 'sm:col-span-2' : 'sm:col-span-1'} lg:col-span-3`}
-          >
+          {/* Month filter (1 tháng) */}
+          <div className="relative lg:col-span-2">
             <input
-              type="date"
-              aria-label="Từ ngày"
-              title="Từ ngày"
-              value={dateFrom}
-              onChange={(e) => setDateFrom(e.target.value)}
-              className="w-full rounded-xl border border-slate-200 bg-slate-50/70 px-2.5 py-2.5 text-xs text-slate-700 focus:border-indigo-500 focus:bg-white focus:ring-2 focus:ring-indigo-500/20 focus:outline-none dark:border-slate-700 dark:bg-slate-800/80 dark:text-slate-200 dark:focus:bg-slate-800"
-            />
-            <input
-              type="date"
-              aria-label="Đến ngày"
-              title="Đến ngày"
-              value={dateTo}
-              onChange={(e) => setDateTo(e.target.value)}
-              className="w-full rounded-xl border border-slate-200 bg-slate-50/70 px-2.5 py-2.5 text-xs text-slate-700 focus:border-indigo-500 focus:bg-white focus:ring-2 focus:ring-indigo-500/20 focus:outline-none dark:border-slate-700 dark:bg-slate-800/80 dark:text-slate-200 dark:focus:bg-slate-800"
+              type="month"
+              aria-label="Lọc theo tháng"
+              title="Lọc theo tháng"
+              value={monthFilter}
+              onChange={(e) => setMonthFilter(e.target.value)}
+              className="w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2.5 text-sm text-slate-700 focus:border-indigo-500 focus:bg-white focus:ring-2 focus:ring-indigo-500/20 focus:outline-none dark:border-slate-700 dark:bg-slate-800/80 dark:text-slate-200 dark:focus:bg-slate-800"
             />
           </div>
         </div>
