@@ -39,6 +39,96 @@ export const SS_SCORE_OPTIONS: string[] = [
   '10/10 Solving Skill (1.0)',
 ];
 
+export interface SolvingSkillTicket {
+  url: string;
+  score: number; // 1..10 (represents score/10 SS)
+}
+
+export function parseSsScoreValue(ssScore?: string | null): number {
+  if (!ssScore) return 0;
+  const match = ssScore.match(/(\d+)\s*\/\s*10/);
+  if (!match) return 0;
+  const n = Number(match[1]);
+  if (!Number.isFinite(n) || n <= 0) return 0;
+  return Math.min(10, Math.max(1, Math.round(n)));
+}
+
+export function formatSsScore(score: number): string {
+  const clamped = Math.min(10, Math.max(1, Math.round(score)));
+  return `${clamped}/10 Solving Skill (${(clamped / 10).toFixed(1)})`;
+}
+
+export function parseSolvingSkillTickets(
+  ticketUrl?: string | null,
+  ssScore?: string | null
+): SolvingSkillTicket[] {
+  const raw = (ticketUrl || '').trim();
+  if (!raw) return [];
+  const lines = raw
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(Boolean);
+
+  const fallbackSingleScore = parseSsScoreValue(ssScore) || 1;
+  return lines.map((line) => {
+    const match = line.match(/^(.+?)\s*\|\s*(\d+)\s*\/\s*10$/);
+    if (match) {
+      const score = Math.min(10, Math.max(1, Number(match[2]) || 1));
+      return { url: match[1].trim(), score };
+    }
+    return {
+      url: line,
+      score: lines.length === 1 ? fallbackSingleScore : 1,
+    };
+  });
+}
+
+export function serializeSolvingSkillTickets(tickets: SolvingSkillTicket[]): string {
+  const cleaned = tickets
+    .map((t) => ({
+      url: t.url.trim(),
+      score: Math.min(10, Math.max(1, Math.round(t.score || 1))),
+    }))
+    .filter((t) => t.url.length > 0);
+
+  if (cleaned.length === 0) return '';
+  if (cleaned.length === 1) return cleaned[0].url;
+  return cleaned.map((t) => `${t.url} | ${t.score}/10`).join('\n');
+}
+
+const MERGED_SS_REGEX = /\[Merged-SS:\s*([^\]]+)\]/gi;
+
+export function extractMergedSourceIds(description?: string | null): string[] {
+  if (!description) return [];
+  const ids: string[] = [];
+  let match: RegExpExecArray | null;
+  MERGED_SS_REGEX.lastIndex = 0;
+  while ((match = MERGED_SS_REGEX.exec(description)) !== null) {
+    const parts = match[1]
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean);
+    ids.push(...parts);
+  }
+  return ids;
+}
+
+export function stripMergedMarker(description?: string | null): string {
+  if (!description) return '';
+  return description
+    .replace(/\n?---\n?\[Merged-SS:\s*[^\]]+\]/gi, '')
+    .replace(/\[Merged-SS:\s*[^\]]+\]/gi, '')
+    .trim();
+}
+
+export function appendMergedMarker(description: string, sourceIds: string[]): string {
+  const clean = stripMergedMarker(description);
+  const uniqueIds = Array.from(new Set(sourceIds.map((s) => s.trim()).filter(Boolean)));
+  if (uniqueIds.length === 0) return clean;
+  const marker = `[Merged-SS: ${uniqueIds.join(',')}]`;
+  return clean ? `${clean}\n---\n${marker}` : marker;
+}
+
 export const SERVICE_OPTIONS: string[] = [
   'POS',
   'Check-in',

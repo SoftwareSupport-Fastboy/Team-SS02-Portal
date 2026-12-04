@@ -276,7 +276,7 @@ export function FeedbackView({ user, onNotify, onSessionExpired }: FeedbackViewP
     'block w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 focus:outline-none dark:border-slate-700 dark:bg-slate-800/90 dark:text-slate-100 dark:placeholder:text-slate-500';
 
   return (
-    <div className="mx-auto max-w-6xl space-y-6">
+    <div className="w-full space-y-6">
       {/* Header */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
@@ -302,9 +302,10 @@ export function FeedbackView({ user, onNotify, onSessionExpired }: FeedbackViewP
         </button>
       </div>
 
-      {/* Create Feedback Form (for Leader & User) */}
+      <div className={!isAdmin ? 'grid grid-cols-1 items-start gap-6 xl:grid-cols-12' : 'space-y-6'}>
+      {/* Create Feedback Form (for Leader & User — left sticky column on desktop) */}
       {!isAdmin && (
-        <section className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-xs sm:p-6 dark:border-slate-800 dark:bg-slate-900">
+        <section className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-xs sm:p-6 xl:sticky xl:top-24 xl:col-span-5 dark:border-slate-800 dark:bg-slate-900">
           <div className="flex items-center gap-2.5">
             <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600 dark:bg-indigo-950/70 dark:text-indigo-400">
               <MessageSquarePlus className="h-5 w-5" />
@@ -479,8 +480,9 @@ export function FeedbackView({ user, onNotify, onSessionExpired }: FeedbackViewP
         </section>
       )}
 
+      <div className={!isAdmin ? 'space-y-6 xl:col-span-7' : 'space-y-6'}>
       {/* Filter Summary Cards */}
-      <div className="grid grid-cols-3 gap-3 sm:max-w-lg">
+      <div className="grid grid-cols-3 gap-3 sm:max-w-xl">
         <button
           type="button"
           onClick={() => setStatusFilter('')}
@@ -548,7 +550,7 @@ export function FeedbackView({ user, onNotify, onSessionExpired }: FeedbackViewP
           </p>
         </div>
       ) : (
-        <div className="space-y-4">
+        <div className={isAdmin ? 'grid grid-cols-1 gap-4 xl:grid-cols-2' : 'space-y-4'}>
           {visibleFeedbacks.map((fb) => {
             const isReplying = replyingId === fb.id;
             const canDelete = isAdmin || fb.status === 'Open';
@@ -798,6 +800,8 @@ export function FeedbackView({ user, onNotify, onSessionExpired }: FeedbackViewP
           })}
         </div>
       )}
+      </div>
+      </div>
 
       <ConfirmModal
         open={Boolean(deletingItem)}

@@ -60,7 +60,7 @@ export function SettingsView({
   const canManage = isManagerOrAdmin(user.role);
 
   return (
-    <div className="mx-auto max-w-5xl space-y-6">
+    <div className="w-full space-y-6">
       <div>
         <h1 className="text-xl font-bold tracking-tight text-slate-900 sm:text-2xl dark:text-white">
           Cài đặt (Setting)
@@ -116,8 +116,9 @@ export function SettingsView({
         </section>
       )}
 
+      <div className="grid grid-cols-1 items-start gap-6 xl:grid-cols-12">
       {/* Appearance / Theme Card */}
-      <section className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-xs sm:p-6 dark:border-slate-800 dark:bg-slate-900">
+      <section className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-xs sm:p-6 xl:col-span-7 dark:border-slate-800 dark:bg-slate-900">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h2 className="text-base font-semibold text-slate-900 dark:text-white">
@@ -223,7 +224,7 @@ export function SettingsView({
       </section>
 
       {/* Account Info Card */}
-      <section className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-xs sm:p-6 dark:border-slate-800 dark:bg-slate-900">
+      <section className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-xs sm:p-6 xl:col-span-5 dark:border-slate-800 dark:bg-slate-900">
         <h2 className="text-base font-semibold text-slate-900 dark:text-white">
           Thông tin tài khoản
         </h2>
@@ -291,6 +292,7 @@ export function SettingsView({
           </div>
         </div>
       </section>
+      </div>
     </div>
   );
 }

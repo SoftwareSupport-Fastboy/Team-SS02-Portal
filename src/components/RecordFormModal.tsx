@@ -9,6 +9,7 @@ import {
   Save,
   Check,
   ZoomIn,
+  Plus,
 } from 'lucide-react';
 import {
   CRITERIA_OPTIONS,
@@ -16,9 +17,17 @@ import {
   RECORD_STATUSES,
   SERVICE_OPTIONS,
   SS_SCORE_OPTIONS,
+  appendMergedMarker,
+  extractMergedSourceIds,
+  formatSsScore,
   isManagerOrAdmin,
+  parseSolvingSkillTickets,
+  parseSsScoreValue,
+  serializeSolvingSkillTickets,
+  stripMergedMarker,
   type DataRecord,
   type RecordStatus,
+  type SolvingSkillTicket,
   type User,
 } from '../../shared/types';
 import type { RecordInputPayload } from '../lib/api';
@@ -94,6 +103,8 @@ export function RecordFormModal({
   const [title, setTitle] = useState<string>('');
   const [docUrl, setDocUrl] = useState<string>('');
   const [ticketUrl, setTicketUrl] = useState<string>('');
+  const [ssTickets, setSsTickets] = useState<SolvingSkillTicket[]>([{ url: '', score: 1 }]);
+  const [preservedMergedIds, setPreservedMergedIds] = useState<string[]>([]);
   const [description, setDescription] = useState<string>('');
   const [isSolved, setIsSolved] = useState<boolean>(false);
   const [images, setImages] = useState<string[]>([]);
@@ -124,7 +135,14 @@ export function RecordFormModal({
       setTitle(source.title || '');
       setDocUrl(source.doc_url || '');
       setTicketUrl(source.ticket_url || '');
-      setDescription(source.description || '');
+      const parsedTickets = parseSolvingSkillTickets(source.ticket_url, source.ss_score);
+      setSsTickets(
+        parsedTickets.length > 0
+          ? parsedTickets
+          : [{ url: '', score: parseSsScoreValue(source.ss_score) || 1 }]
+      );
+      setPreservedMergedIds(record ? extractMergedSourceIds(record.description) : []);
+      setDescription(stripMergedMarker(source.description || ''));
       setIsSolved(Boolean(source.is_solved));
       setImages(Array.isArray(source.images) ? source.images : []);
       setStatus(record ? record.status : 'Pending');
@@ -138,6 +156,8 @@ export function RecordFormModal({
       setTitle('');
       setDocUrl('');
       setTicketUrl('');
+      setSsTickets([{ url: '', score: 1 }]);
+      setPreservedMergedIds([]);
       setDescription('');
       setIsSolved(false);
       setImages([]);
@@ -220,24 +240,107 @@ export function RecordFormModal({
     e.target.value = '';
   }
 
+  function handleSsScoreDropdownChange(nextScoreStr: string) {
+    setSsScore(nextScoreStr);
+    const nextVal = parseSsScoreValue(nextScoreStr) || 1;
+    if (ssTickets.length === 1) {
+      setSsTickets([{ ...ssTickets[0], score: nextVal }]);
+    }
+  }
+
+  function handleAddSsTicket() {
+    if (ssTickets.length >= 10) return;
+    const targetVal = parseSsScoreValue(ssScore) || 1;
+    const currentSum = ssTickets.reduce((s, t) => s + t.score, 0);
+    const defaultNewScore =
+      targetVal > currentSum ? Math.min(10, Math.max(1, targetVal - currentSum)) : 1;
+    const next = [...ssTickets, { url: '', score: defaultNewScore }];
+    setSsTickets(next);
+    const nextSum = next.reduce((s, t) => s + t.score, 0);
+    if (nextSum >= 1 && nextSum <= 10) {
+      setSsScore(formatSsScore(nextSum));
+    }
+  }
+
+  function handleUpdateSsTicketUrl(index: number, url: string) {
+    setSsTickets((prev) => prev.map((t, i) => (i === index ? { ...t, url } : t)));
+  }
+
+  function handleUpdateSsTicketScore(index: number, score: number) {
+    const clamped = Math.min(10, Math.max(1, score));
+    const next = ssTickets.map((t, i) => (i === index ? { ...t, score: clamped } : t));
+    setSsTickets(next);
+    const nextSum = next.reduce((s, t) => s + t.score, 0);
+    if (nextSum >= 1 && nextSum <= 10) {
+      setSsScore(formatSsScore(nextSum));
+    }
+  }
+
+  function handleRemoveSsTicket(index: number) {
+    if (ssTickets.length <= 1) return;
+    const next = ssTickets.filter((_, i) => i !== index);
+    setSsTickets(next);
+    const nextSum = next.reduce((s, t) => s + t.score, 0);
+    if (nextSum >= 1 && nextSum <= 10) {
+      setSsScore(formatSsScore(nextSum));
+    }
+  }
+
   async function handleSubmit(e: FormEvent) {
     e.preventDefault();
     if (!title.trim()) {
-      setError('Vui lòng nhập Vấn đề / Nội dung.');
+      setError(
+        category === 'Solving Skill'
+          ? 'Vui lòng nhập Vấn đề.'
+          : 'Vui lòng nhập Tên Doc / Clip.'
+      );
+      return;
+    }
+
+    let finalTicketUrl = ticketUrl.trim();
+    let finalSsScore = ssScore;
+
+    if (category === 'Solving Skill') {
+      const hasEmptyRow = ssTickets.some((t) => !t.url.trim());
+      const validTickets = ssTickets.filter((t) => t.url.trim().length > 0);
+      if (validTickets.length === 0) {
+        setError('Vui lòng nhập ít nhất 1 Ticket Solving Skill.');
+        return;
+      }
+      if (hasEmptyRow) {
+        setError('Vui lòng điền đủ link cho tất cả các dòng Ticket Solving Skill (hoặc xóa dòng trống).');
+        return;
+      }
+      const totalScore = validTickets.reduce((s, t) => s + t.score, 0);
+      if (totalScore > 10) {
+        setError(
+          `Tổng điểm các Ticket Solving Skill đang là ${totalScore}/10 (vượt quá 10/10). Vui lòng điều chỉnh lại điểm từng ticket hoặc tách sang mục mới.`
+        );
+        return;
+      }
+      finalTicketUrl = serializeSolvingSkillTickets(validTickets);
+      finalSsScore = formatSsScore(totalScore);
+    } else if (!docUrl.trim()) {
+      setError('Vui lòng nhập Link Doc / Clip.');
       return;
     }
     setError(null);
+
+    const finalDescription =
+      preservedMergedIds.length > 0
+        ? appendMergedMarker(description.trim(), preservedMergedIds)
+        : description.trim();
 
     try {
       await onSubmit({
         title: title.trim(),
         category,
-        description: description.trim(),
+        description: finalDescription,
         criteria: category === 'Solving Skill' ? criteria : 'Doc / Clip',
         case_id: category === 'Solving Skill' ? caseId.trim() : '',
-        ss_score: category === 'Solving Skill' ? ssScore : '',
+        ss_score: category === 'Solving Skill' ? finalSsScore : '',
         service: category === 'Solving Skill' ? service : '',
-        ticket_url: ticketUrl.trim(),
+        ticket_url: finalTicketUrl,
         doc_url: category === 'Solving Skill' ? '' : docUrl.trim(),
         is_solved: category === 'Solving Skill' ? isSolved : false,
         images,
@@ -415,7 +518,7 @@ export function RecordFormModal({
                   <select
                     id="rec-score"
                     value={ssScore}
-                    onChange={(e) => setSsScore(e.target.value)}
+                    onChange={(e) => handleSsScoreDropdownChange(e.target.value)}
                     className={`mt-1.5 ${inputClass}`}
                   >
                     {scoreList.map((opt) => (
@@ -479,33 +582,111 @@ export function RecordFormModal({
                 </div>
               </div>
 
-              {/* Row 4: Ticket tài liệu */}
-              <div>
-                <label
-                  htmlFor="rec-ticket-url"
-                  className="block text-xs font-semibold text-slate-700 dark:text-slate-300"
-                >
-                  Ticket tài liệu
-                </label>
-                <div className="relative mt-1.5">
-                  <input
-                    id="rec-ticket-url"
-                    type="text"
-                    value={ticketUrl}
-                    onChange={(e) => setTicketUrl(e.target.value)}
-                    placeholder="https://crm.fastboy.dev/tickets/detail/1553641"
-                    className={`${inputClass} pr-9`}
-                  />
-                  <button
-                    type="button"
-                    onClick={() => handlePasteField(setTicketUrl)}
-                    title="Dán link từ clipboard"
-                    className="absolute right-2 top-1/2 -translate-y-1/2 rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-indigo-600 dark:hover:bg-slate-700 dark:hover:text-indigo-400"
-                  >
-                    <ClipboardPaste className="h-4 w-4" />
-                  </button>
-                </div>
-              </div>
+              {/* Row 4: Danh sách Ticket Solving Skill (bắt buộc, hỗ trợ nhiều ticket 1-10/10 SS) */}
+              {(() => {
+                const totalTicketScore = ssTickets.reduce((s, t) => s + t.score, 0);
+                const isComplete = totalTicketScore === 10;
+                const isOver = totalTicketScore > 10;
+                return (
+                  <div className="rounded-xl border border-slate-200/90 bg-slate-50/60 p-3.5 dark:border-slate-700/80 dark:bg-slate-800/40">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-xs font-semibold text-slate-700 dark:text-slate-200">
+                          Ticket Solving Skill <span className="text-rose-500">*</span>
+                        </span>
+                        <span
+                          className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${
+                            isOver
+                              ? 'bg-rose-100 text-rose-700 dark:bg-rose-950/80 dark:text-rose-300'
+                              : isComplete
+                                ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/80 dark:text-emerald-300'
+                                : 'bg-indigo-100 text-indigo-700 dark:bg-indigo-950/80 dark:text-indigo-300'
+                          }`}
+                        >
+                          {ssTickets.length} ticket • Tổng: {totalTicketScore}/10 SS
+                          {isComplete ? ' (Đủ 1.0!)' : isOver ? ' (Vượt 10/10)' : ''}
+                        </span>
+                      </div>
+
+                      <button
+                        type="button"
+                        disabled={ssTickets.length >= 10}
+                        onClick={handleAddSsTicket}
+                        className="inline-flex items-center gap-1 rounded-lg border border-indigo-200 bg-white px-2.5 py-1 text-xs font-semibold text-indigo-700 transition-colors hover:bg-indigo-50 disabled:opacity-50 dark:border-indigo-800/80 dark:bg-slate-800 dark:text-indigo-300 dark:hover:bg-indigo-950/70"
+                      >
+                        <Plus className="h-3.5 w-3.5" />
+                        <span>Thêm ticket</span>
+                      </button>
+                    </div>
+
+                    <div className="mt-2.5 space-y-2">
+                      {ssTickets.map((ticket, idx) => (
+                        <div
+                          key={idx}
+                          className="flex flex-col gap-2 sm:flex-row sm:items-center"
+                        >
+                          <div className="relative flex-1">
+                            <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 font-mono text-[11px] font-semibold text-slate-400 dark:text-slate-500">
+                              #{idx + 1}
+                            </span>
+                            <input
+                              type="text"
+                              required
+                              value={ticket.url}
+                              onChange={(e) => handleUpdateSsTicketUrl(idx, e.target.value)}
+                              placeholder="https://crm.fastboy.dev/tickets/detail/1553641"
+                              className={`${inputClass} pl-9 pr-9`}
+                            />
+                            <button
+                              type="button"
+                              onClick={() =>
+                                handlePasteField((val) => handleUpdateSsTicketUrl(idx, val))
+                              }
+                              title="Dán link từ clipboard"
+                              className="absolute right-2 top-1/2 -translate-y-1/2 rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-indigo-600 dark:hover:bg-slate-700 dark:hover:text-indigo-400"
+                            >
+                              <ClipboardPaste className="h-4 w-4" />
+                            </button>
+                          </div>
+
+                          <div className="flex items-center gap-1.5">
+                            <select
+                              aria-label={`Điểm SS cho ticket ${idx + 1}`}
+                              value={ticket.score}
+                              onChange={(e) =>
+                                handleUpdateSsTicketScore(idx, Number(e.target.value))
+                              }
+                              className="rounded-xl border border-slate-300 bg-white px-2.5 py-2.5 text-xs font-semibold text-slate-800 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 focus:outline-none dark:border-slate-700 dark:bg-slate-800/90 dark:text-slate-100"
+                            >
+                              {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => (
+                                <option key={n} value={n}>
+                                  {n}/10 SS
+                                </option>
+                              ))}
+                            </select>
+
+                            {ssTickets.length > 1 && (
+                              <button
+                                type="button"
+                                onClick={() => handleRemoveSsTicket(idx)}
+                                title="Xóa dòng ticket này"
+                                className="rounded-xl border border-rose-200 bg-white p-2.5 text-rose-500 hover:bg-rose-50 dark:border-rose-900/60 dark:bg-slate-800 dark:text-rose-400 dark:hover:bg-rose-950/60"
+                              >
+                                <Trash2 className="h-4 w-4" />
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+
+                    <p className="mt-2 text-[11px] text-slate-500 dark:text-slate-400">
+                      Có thể thêm nhiều ticket (mỗi ticket từ 1/10 đến 10/10 SS). Tổng điểm tự
+                      động cộng vào Loại Solving Skill (tối đa 10/10).
+                    </p>
+                  </div>
+                );
+              })()}
             </>
           ) : (
             <>
@@ -544,12 +725,13 @@ export function RecordFormModal({
                   htmlFor="rec-doc-url"
                   className="block text-xs font-semibold text-slate-700 dark:text-slate-300"
                 >
-                  Link Doc / Clip
+                  Link Doc / Clip <span className="text-rose-500">*</span>
                 </label>
                 <div className="relative mt-1.5">
                   <input
                     id="rec-doc-url"
                     type="text"
+                    required
                     value={docUrl}
                     onChange={(e) => setDocUrl(e.target.value)}
                     placeholder="https://docs.google.com/... hoặc https://canva.link/..."

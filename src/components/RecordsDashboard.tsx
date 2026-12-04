@@ -17,12 +17,18 @@ import {
   Image as ImageIcon,
   ExternalLink,
   CopyPlus,
+  Trophy,
+  Sparkles,
 } from 'lucide-react';
 import {
   RECORD_CATEGORIES,
   RECORD_STATUSES,
   canEditOrDeleteRecord,
+  extractMergedSourceIds,
   isManagerOrAdmin,
+  parseSolvingSkillTickets,
+  parseSsScoreValue,
+  stripMergedMarker,
   type DataRecord,
   type RecordStats,
   type User,
@@ -35,6 +41,7 @@ import { DenyModal } from './DenyModal';
 import { RecordDetailModal } from './RecordDetailModal';
 import { ConfirmModal } from './ConfirmModal';
 import { ImageLightbox } from './ImageLightbox';
+import { SolvingSkillMergeModal } from './SolvingSkillMergeModal';
 
 interface RecordsDashboardProps {
   user: User;
@@ -102,6 +109,10 @@ export function RecordsDashboard({
   } | null>(null);
 
   const [deletingRecord, setDeletingRecord] = useState<DataRecord | null>(null);
+  const [mergeTargetOwner, setMergeTargetOwner] = useState<{ name: string; email: string } | null>(
+    null
+  );
+  const [mergeSubmitting, setMergeSubmitting] = useState(false);
 
   const fetchRecords = useCallback(
     async (silent = false) => {
@@ -153,6 +164,84 @@ export function RecordsDashboard({
   }, [fetchRecords]);
 
   const stats = useMemo(() => computeStats(allRecords), [allRecords]);
+
+  // Track fractional Solving Skill records already referenced inside a merged 10/10 record
+  const alreadyMergedIds = useMemo(() => {
+    const set = new Set<string>();
+    for (const rec of allRecords) {
+      if (rec.status === 'Denied') continue;
+      if (rec.category !== 'Solving Skill') continue;
+      for (const id of extractMergedSourceIds(rec.description)) {
+        set.add(id);
+      }
+    }
+    return set;
+  }, [allRecords]);
+
+  // Group unmerged fractional Solving Skill (< 10/10, non-Denied) per employee
+  const ssAccumulationByUser = useMemo(() => {
+    const map = new Map<
+      string,
+      {
+        email: string;
+        name: string;
+        totalScore: number;
+        approvedScore: number;
+        pendingScore: number;
+        records: DataRecord[];
+      }
+    >();
+
+    for (const rec of allRecords) {
+      if (rec.category !== 'Solving Skill') continue;
+      if (rec.status === 'Denied') continue;
+      if (alreadyMergedIds.has(rec.id)) continue;
+      const score = parseSsScoreValue(rec.ss_score);
+      if (score <= 0 || score >= 10) continue;
+
+      const emailKey = rec.created_by_email.toLowerCase();
+      const existing = map.get(emailKey) || {
+        email: emailKey,
+        name: rec.created_by_name,
+        totalScore: 0,
+        approvedScore: 0,
+        pendingScore: 0,
+        records: [],
+      };
+      existing.totalScore += score;
+      if (rec.status === 'Approved') existing.approvedScore += score;
+      else existing.pendingScore += score;
+      existing.records.push(rec);
+      map.set(emailKey, existing);
+    }
+
+    return map;
+  }, [allRecords, alreadyMergedIds]);
+
+  const readyToMergeMembers = useMemo(
+    () =>
+      Array.from(ssAccumulationByUser.values())
+        .filter((m) => m.totalScore >= 10)
+        .sort((a, b) => b.totalScore - a.totalScore),
+    [ssAccumulationByUser]
+  );
+
+  const focusedSsOwnerEmail = useMemo(() => {
+    if (!isReviewer) return user.email.toLowerCase();
+    if (creatorFilter) return creatorFilter.toLowerCase();
+    return user.email.toLowerCase();
+  }, [isReviewer, creatorFilter, user.email]);
+
+  const focusedSsSummary = useMemo(
+    () => ssAccumulationByUser.get(focusedSsOwnerEmail) || null,
+    [ssAccumulationByUser, focusedSsOwnerEmail]
+  );
+
+  const mergeCandidates = useMemo(() => {
+    if (!mergeTargetOwner) return [];
+    const entry = ssAccumulationByUser.get(mergeTargetOwner.email.toLowerCase());
+    return entry ? entry.records : [];
+  }, [mergeTargetOwner, ssAccumulationByUser]);
 
   // Instant 0ms client-side filtering (supports multi-select categories!)
   const records = useMemo(() => {
@@ -348,6 +437,51 @@ export function RecordsDashboard({
     }
   }
 
+  async function handleConfirmMerge(
+    payload: RecordInputPayload,
+    meta: { selectedIds: string[]; sourceIdsToDelete: string[]; isForOtherUser: boolean }
+  ) {
+    setMergeSubmitting(true);
+    try {
+      let savedRecord: DataRecord;
+      if (meta.isForOtherUser && meta.selectedIds.length > 0) {
+        // Update oldest selected record so original employee ownership is preserved by DB trigger
+        const primaryId = meta.selectedIds[0];
+        const res = await api.updateRecord(primaryId, payload);
+        savedRecord = res.record;
+      } else {
+        const res = await api.createRecord(payload);
+        savedRecord = res.record;
+      }
+
+      if (meta.sourceIdsToDelete.length > 0) {
+        await Promise.all(meta.sourceIdsToDelete.map((id) => api.deleteRecord(id)));
+      }
+
+      const deletedSet = new Set(meta.sourceIdsToDelete);
+      setAllRecords((prev) => {
+        const withoutDeleted = prev.filter((r) => !deletedSet.has(r.id));
+        if (meta.isForOtherUser) {
+          return withoutDeleted.map((r) => (r.id === savedRecord.id ? savedRecord : r));
+        }
+        return [savedRecord, ...withoutDeleted];
+      });
+
+      setMergeTargetOwner(null);
+      onNotify(
+        'success',
+        `Đã gom thành công "${savedRecord.title}" (${savedRecord.ss_score || '10/10 Solving Skill'}).`
+      );
+    } catch (err) {
+      if (err instanceof ApiError && (err.status === 401 || err.code === 'NOT_WHITELISTED')) {
+        onSessionExpired();
+      }
+      throw err;
+    } finally {
+      setMergeSubmitting(false);
+    }
+  }
+
   // Optimistic instant Delete (0ms UI update, syncs to Google Sheets in background)
   async function handleConfirmDelete() {
     if (!deletingRecord) return;
@@ -489,6 +623,154 @@ export function RecordsDashboard({
           );
         })}
       </div>
+
+      {/* Solving Skill 10/10 Accumulation Reminder & Quick Merge Banner */}
+      {(() => {
+        const showTeamReadyBanner =
+          isReviewer && !creatorFilter && readyToMergeMembers.length > 0;
+        const showFocusedBanner =
+          focusedSsSummary &&
+          focusedSsSummary.totalScore > 0 &&
+          (!showTeamReadyBanner ||
+            !readyToMergeMembers.some((m) => m.email === focusedSsSummary.email));
+
+        if (!showTeamReadyBanner && !showFocusedBanner) return null;
+
+        return (
+          <div className="space-y-3">
+            {showTeamReadyBanner && (
+              <div className="rounded-2xl border border-emerald-200 bg-gradient-to-r from-emerald-50 via-teal-50/70 to-white p-4 shadow-xs dark:border-emerald-900/70 dark:from-emerald-950/50 dark:via-teal-950/30 dark:to-slate-900">
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                  <div className="flex items-start gap-3">
+                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-500/15 text-emerald-600 dark:bg-emerald-500/20 dark:text-emerald-400">
+                      <Trophy className="h-5 w-5" />
+                    </div>
+                    <div>
+                      <h3 className="text-sm font-bold text-emerald-900 dark:text-emerald-200">
+                        Có {readyToMergeMembers.length} thành viên đã tích lũy đủ ≥ 10/10 Solving
+                        Skill!
+                      </h3>
+                      <p className="mt-0.5 text-xs text-emerald-700/90 dark:text-emerald-300/80">
+                        Bấm vào thành viên bên dưới để gom các mục lẻ thành 1 bản ghi 10/10 hoàn
+                        chỉnh (kèm toàn bộ ticket) để xử lý ngay.
+                      </p>
+                    </div>
+                  </div>
+                </div>
+                <div className="mt-3 flex flex-wrap items-center gap-2">
+                  {readyToMergeMembers.map((member) => (
+                    <button
+                      key={member.email}
+                      type="button"
+                      onClick={() =>
+                        setMergeTargetOwner({ name: member.name, email: member.email })
+                      }
+                      className="inline-flex items-center gap-2 rounded-xl border border-emerald-300/80 bg-white px-3 py-2 text-xs font-semibold text-emerald-800 shadow-xs transition-all hover:bg-emerald-600 hover:text-white dark:border-emerald-800 dark:bg-slate-900/90 dark:text-emerald-300 dark:hover:bg-emerald-600 dark:hover:text-white"
+                    >
+                      <Sparkles className="h-3.5 w-3.5" />
+                      <span>{member.name}</span>
+                      <span className="rounded-md bg-emerald-100 px-1.5 py-0.5 text-[11px] font-bold text-emerald-800 dark:bg-emerald-950/90 dark:text-emerald-300">
+                        {member.totalScore}/10 ({member.records.length} mục)
+                      </span>
+                      <span>• Gom ngay</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {showFocusedBanner && focusedSsSummary && (
+              <div
+                className={`rounded-2xl border p-4 shadow-xs ${
+                  focusedSsSummary.totalScore >= 10
+                    ? 'border-emerald-200 bg-gradient-to-r from-emerald-50 via-teal-50/70 to-white dark:border-emerald-900/70 dark:from-emerald-950/50 dark:via-teal-950/30 dark:to-slate-900'
+                    : 'border-indigo-200/80 bg-white dark:border-slate-800 dark:bg-slate-900'
+                }`}
+              >
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                  <div className="flex min-w-0 flex-1 items-start gap-3">
+                    <div
+                      className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${
+                        focusedSsSummary.totalScore >= 10
+                          ? 'bg-emerald-500/15 text-emerald-600 dark:bg-emerald-500/20 dark:text-emerald-400'
+                          : 'bg-indigo-50 text-indigo-600 dark:bg-indigo-950/70 dark:text-indigo-400'
+                      }`}
+                    >
+                      <Trophy className="h-5 w-5" />
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <h3
+                          className={`text-sm font-bold ${
+                            focusedSsSummary.totalScore >= 10
+                              ? 'text-emerald-900 dark:text-emerald-200'
+                              : 'text-slate-900 dark:text-white'
+                          }`}
+                        >
+                          {focusedSsSummary.totalScore >= 10
+                            ? `Đã đủ 10/10 Solving Skill! (${focusedSsSummary.totalScore}/10 từ ${focusedSsSummary.records.length} mục lẻ)`
+                            : `Tích lũy Solving Skill lẻ${isReviewer && creatorFilter ? ` (${focusedSsSummary.name})` : ''}: ${focusedSsSummary.totalScore}/10`}
+                        </h3>
+                        <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                          {focusedSsSummary.approvedScore > 0 && (
+                            <span className="rounded-md bg-emerald-100/90 px-2 py-0.5 font-semibold text-emerald-700 dark:bg-emerald-950/80 dark:text-emerald-300">
+                              Approved: {focusedSsSummary.approvedScore}/10
+                            </span>
+                          )}
+                          {focusedSsSummary.pendingScore > 0 && (
+                            <span className="rounded-md bg-amber-100/90 px-2 py-0.5 font-semibold text-amber-700 dark:bg-amber-950/80 dark:text-amber-300">
+                              Pending: {focusedSsSummary.pendingScore}/10
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                      <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-400">
+                        {focusedSsSummary.totalScore >= 10
+                          ? 'Bạn đã tích lũy đủ 10/10 Solving Skill (1.0). Bấm nút bên cạnh để gom các mục lẻ kèm toàn bộ link ticket thành 1 mục 10/10 để xử lý luôn.'
+                          : `Còn thiếu ${10 - focusedSsSummary.totalScore}/10 nữa để đạt đủ 1 Solving Skill hoàn chỉnh (10/10).`}
+                      </p>
+                      <div className="mt-2 h-2 w-full max-w-md overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
+                        <div
+                          className={`h-full rounded-full transition-all duration-300 ${
+                            focusedSsSummary.totalScore >= 10 ? 'bg-emerald-500' : 'bg-indigo-500'
+                          }`}
+                          style={{
+                            width: `${Math.min(100, Math.round((focusedSsSummary.totalScore / 10) * 100))}%`,
+                          }}
+                        />
+                      </div>
+                    </div>
+                  </div>
+
+                  {(focusedSsSummary.totalScore >= 10 || focusedSsSummary.records.length >= 2) && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setMergeTargetOwner({
+                          name: focusedSsSummary.name,
+                          email: focusedSsSummary.email,
+                        })
+                      }
+                      className={`inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl px-4 py-2.5 text-xs font-semibold shadow-xs transition-all ${
+                        focusedSsSummary.totalScore >= 10
+                          ? 'bg-emerald-600 text-white hover:bg-emerald-700'
+                          : 'border border-indigo-200 bg-indigo-50 text-indigo-700 hover:bg-indigo-100 dark:border-indigo-800 dark:bg-indigo-950/70 dark:text-indigo-300 dark:hover:bg-indigo-900/70'
+                      }`}
+                    >
+                      <Layers className="h-4 w-4" />
+                      <span>
+                        {focusedSsSummary.totalScore >= 10
+                          ? 'Gom đủ 10/10 để xử lý'
+                          : 'Gom mục lẻ'}
+                      </span>
+                    </button>
+                  )}
+                </div>
+              </div>
+            )}
+          </div>
+        );
+      })()}
 
       {/* Filter Bar */}
       <div className="space-y-3 rounded-2xl border border-slate-200/80 bg-white p-4 shadow-xs dark:border-slate-800 dark:bg-slate-900">
@@ -692,13 +974,20 @@ export function RecordsDashboard({
                       rec.status === 'Denied' &&
                       rec.created_by_email.toLowerCase() === user.email.toLowerCase();
                     const isBusy = reviewingId === rec.id;
+                    const ssTickets =
+                      rec.category === 'Solving Skill'
+                        ? parseSolvingSkillTickets(rec.ticket_url, rec.ss_score)
+                        : [];
+                    const mergedCount = extractMergedSourceIds(rec.description).length;
+                    const isAlreadyMerged = alreadyMergedIds.has(rec.id);
+                    const cleanDesc = stripMergedMarker(rec.description);
 
                     return (
                       <tr
                         key={rec.id}
                         className="transition-colors hover:bg-slate-50/70 dark:hover:bg-slate-800/40"
                       >
-                        <td className="max-w-2xl px-5 py-4 align-top">
+                        <td className="px-5 py-4 align-top">
                           <div className="flex flex-col gap-1.5">
                             <div className="flex items-start gap-2">
                               <button
@@ -751,6 +1040,16 @@ export function RecordsDashboard({
                                   {rec.ss_score}
                                 </span>
                               )}
+                              {mergedCount > 0 && (
+                                <span className="inline-flex items-center rounded-md bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300">
+                                  Gom từ {mergedCount} mục
+                                </span>
+                              )}
+                              {isAlreadyMerged && (
+                                <span className="inline-flex items-center rounded-md bg-teal-50 px-2 py-0.5 text-[11px] font-semibold text-teal-700 dark:bg-teal-950/60 dark:text-teal-300">
+                                  Đã gom 10/10
+                                </span>
+                              )}
                               {rec.doc_url && (
                                 <a
                                   href={
@@ -766,12 +1065,23 @@ export function RecordsDashboard({
                                   <ExternalLink className="h-3 w-3" />
                                 </a>
                               )}
-                              {rec.ticket_url && (
+                              {rec.category === 'Solving Skill' && ssTickets.length > 1 ? (
+                                <button
+                                  type="button"
+                                  onClick={() => setViewingRecord(rec)}
+                                  className="inline-flex items-center gap-1 rounded-md bg-sky-50 px-2 py-0.5 text-[11px] font-semibold text-sky-700 hover:bg-sky-100 dark:bg-sky-950/60 dark:text-sky-300 dark:hover:bg-sky-900/70"
+                                >
+                                  <span>{ssTickets.length} Tickets</span>
+                                  <ExternalLink className="h-3 w-3" />
+                                </button>
+                              ) : rec.ticket_url ? (
                                 <a
                                   href={
-                                    /^https?:\/\//i.test(rec.ticket_url)
-                                      ? rec.ticket_url
-                                      : `https://${rec.ticket_url}`
+                                    /^https?:\/\//i.test(
+                                      ssTickets[0]?.url || rec.ticket_url
+                                    )
+                                      ? ssTickets[0]?.url || rec.ticket_url
+                                      : `https://${ssTickets[0]?.url || rec.ticket_url}`
                                   }
                                   target="_blank"
                                   rel="noopener noreferrer"
@@ -780,11 +1090,11 @@ export function RecordsDashboard({
                                   Ticket
                                   <ExternalLink className="h-3 w-3" />
                                 </a>
-                              )}
+                              ) : null}
                             </div>
-                            {rec.description && (
+                            {cleanDesc && (
                               <p className="line-clamp-2 text-xs leading-relaxed text-slate-500 dark:text-slate-400">
-                                {rec.description}
+                                {cleanDesc}
                               </p>
                             )}
                             {rec.status === 'Denied' && rec.reject_reason && (
@@ -921,6 +1231,13 @@ export function RecordsDashboard({
                 rec.status === 'Denied' &&
                 rec.created_by_email.toLowerCase() === user.email.toLowerCase();
               const isBusy = reviewingId === rec.id;
+              const ssTickets =
+                rec.category === 'Solving Skill'
+                  ? parseSolvingSkillTickets(rec.ticket_url, rec.ss_score)
+                  : [];
+              const mergedCount = extractMergedSourceIds(rec.description).length;
+              const isAlreadyMerged = alreadyMergedIds.has(rec.id);
+              const cleanDesc = stripMergedMarker(rec.description);
 
               return (
                 <div
@@ -959,6 +1276,21 @@ export function RecordsDashboard({
                           {rec.images.length} ảnh
                         </button>
                       )}
+                      {rec.ss_score && rec.category === 'Solving Skill' && (
+                        <span className="inline-flex items-center rounded-md bg-violet-50 px-2 py-0.5 text-[11px] font-medium text-violet-700 dark:bg-violet-950/60 dark:text-violet-300">
+                          {rec.ss_score}
+                        </span>
+                      )}
+                      {mergedCount > 0 && (
+                        <span className="inline-flex items-center rounded-md bg-emerald-50 px-2 py-0.5 text-[11px] font-semibold text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300">
+                          Gom từ {mergedCount} mục
+                        </span>
+                      )}
+                      {isAlreadyMerged && (
+                        <span className="inline-flex items-center rounded-md bg-teal-50 px-2 py-0.5 text-[11px] font-semibold text-teal-700 dark:bg-teal-950/60 dark:text-teal-300">
+                          Đã gom 10/10
+                        </span>
+                      )}
                       {rec.doc_url && (
                         <a
                           href={
@@ -974,12 +1306,21 @@ export function RecordsDashboard({
                           <ExternalLink className="h-3 w-3" />
                         </a>
                       )}
-                      {rec.ticket_url && (
+                      {rec.category === 'Solving Skill' && ssTickets.length > 1 ? (
+                        <button
+                          type="button"
+                          onClick={() => setViewingRecord(rec)}
+                          className="inline-flex items-center gap-1 rounded-md bg-sky-50 px-2 py-0.5 text-[11px] font-semibold text-sky-700 hover:bg-sky-100 dark:bg-sky-950/60 dark:text-sky-300 dark:hover:bg-sky-900/70"
+                        >
+                          <span>{ssTickets.length} Tickets</span>
+                          <ExternalLink className="h-3 w-3" />
+                        </button>
+                      ) : rec.ticket_url ? (
                         <a
                           href={
-                            /^https?:\/\//i.test(rec.ticket_url)
-                              ? rec.ticket_url
-                              : `https://${rec.ticket_url}`
+                            /^https?:\/\//i.test(ssTickets[0]?.url || rec.ticket_url)
+                              ? ssTickets[0]?.url || rec.ticket_url
+                              : `https://${ssTickets[0]?.url || rec.ticket_url}`
                           }
                           target="_blank"
                           rel="noopener noreferrer"
@@ -988,7 +1329,7 @@ export function RecordsDashboard({
                           Ticket
                           <ExternalLink className="h-3 w-3" />
                         </a>
-                      )}
+                      ) : null}
                     </div>
                     <StatusBadge status={rec.status} />
                   </div>
@@ -1001,9 +1342,9 @@ export function RecordsDashboard({
                     {rec.title}
                   </button>
 
-                  {rec.description && (
+                  {cleanDesc && (
                     <p className="mt-1.5 line-clamp-3 text-xs leading-relaxed text-slate-600 dark:text-slate-400">
-                      {rec.description}
+                      {cleanDesc}
                     </p>
                   )}
 
@@ -1142,6 +1483,16 @@ export function RecordsDashboard({
         loading={false}
         onConfirm={handleConfirmDelete}
         onCancel={() => setDeletingRecord(null)}
+      />
+
+      <SolvingSkillMergeModal
+        open={Boolean(mergeTargetOwner)}
+        user={user}
+        targetOwner={mergeTargetOwner}
+        candidates={mergeCandidates}
+        submitting={mergeSubmitting}
+        onConfirm={handleConfirmMerge}
+        onClose={() => setMergeTargetOwner(null)}
       />
 
       {lightboxState && (

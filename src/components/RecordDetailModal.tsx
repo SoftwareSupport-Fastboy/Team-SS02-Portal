@@ -16,7 +16,10 @@ import {
 } from 'lucide-react';
 import {
   canEditOrDeleteRecord,
+  extractMergedSourceIds,
   isManagerOrAdmin,
+  parseSolvingSkillTickets,
+  stripMergedMarker,
   type DataRecord,
   type User,
 } from '../../shared/types';
@@ -55,6 +58,12 @@ export function RecordDetailModal({
     record.status === 'Denied' &&
     record.created_by_email.toLowerCase() === user.email.toLowerCase();
   const images = Array.isArray(record.images) ? record.images : [];
+  const ssTickets =
+    record.category === 'Solving Skill'
+      ? parseSolvingSkillTickets(record.ticket_url, record.ss_score)
+      : [];
+  const mergedSourceIds = extractMergedSourceIds(record.description);
+  const cleanDescription = stripMergedMarker(record.description);
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-xs">
@@ -76,6 +85,11 @@ export function RecordDetailModal({
                 <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-700 dark:bg-emerald-950/70 dark:text-emerald-300">
                   <Check className="h-3 w-3" />
                   Đã Solve Ticket
+                </span>
+              )}
+              {mergedSourceIds.length > 0 && (
+                <span className="inline-flex items-center gap-1 rounded-full bg-violet-50 px-2.5 py-0.5 text-xs font-semibold text-violet-700 dark:bg-violet-950/70 dark:text-violet-300">
+                  Gom từ {mergedSourceIds.length} mục lẻ
                 </span>
               )}
             </div>
@@ -146,9 +160,41 @@ export function RecordDetailModal({
                   </a>
                 </div>
               )}
-              {record.ticket_url && (
+              {record.category === 'Solving Skill' && ssTickets.length > 0 ? (
                 <div className="border-t border-slate-200/70 pt-2.5 sm:col-span-3 dark:border-slate-700/70">
-                  <span className="block text-slate-400 dark:text-slate-500">Ticket tài liệu</span>
+                  <span className="block text-slate-400 dark:text-slate-500">
+                    Ticket Solving Skill ({ssTickets.length} ticket)
+                  </span>
+                  <div className="mt-1.5 space-y-1.5">
+                    {ssTickets.map((t, idx) => (
+                      <div
+                        key={`${idx}-${t.url}`}
+                        className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-slate-200/70 bg-white px-2.5 py-1.5 dark:border-slate-700/70 dark:bg-slate-900/70"
+                      >
+                        <a
+                          href={/^https?:\/\//i.test(t.url) ? t.url : `https://${t.url}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex min-w-0 flex-1 items-center gap-1.5 break-all font-medium text-sky-600 hover:underline dark:text-sky-400"
+                        >
+                          <span className="shrink-0 font-mono text-[11px] text-slate-400">
+                            #{idx + 1}
+                          </span>
+                          <span className="truncate">{t.url}</span>
+                          <ExternalLink className="h-3.5 w-3.5 shrink-0" />
+                        </a>
+                        <span className="shrink-0 rounded-md bg-violet-50 px-2 py-0.5 text-[11px] font-semibold text-violet-700 dark:bg-violet-950/70 dark:text-violet-300">
+                          {t.score}/10 SS
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              ) : record.ticket_url ? (
+                <div className="border-t border-slate-200/70 pt-2.5 sm:col-span-3 dark:border-slate-700/70">
+                  <span className="block text-slate-400 dark:text-slate-500">
+                    Ticket tài liệu
+                  </span>
                   <a
                     href={
                       /^https?:\/\//i.test(record.ticket_url)
@@ -163,7 +209,7 @@ export function RecordDetailModal({
                     <ExternalLink className="h-3.5 w-3.5 shrink-0" />
                   </a>
                 </div>
-              )}
+              ) : null}
             </div>
           )}
 
@@ -172,7 +218,7 @@ export function RecordDetailModal({
               Leader phản hồi / Ghi chú
             </h3>
             <div className="mt-2 whitespace-pre-wrap rounded-xl border border-slate-200/80 bg-slate-50/70 p-4 text-sm leading-relaxed text-slate-700 dark:border-slate-800 dark:bg-slate-800/50 dark:text-slate-200">
-              {record.description || (
+              {cleanDescription || (
                 <span className="italic text-slate-400 dark:text-slate-500">
                   Không có ghi chú chi tiết.
                 </span>
