@@ -286,7 +286,7 @@ export function App() {
     <div className="min-h-screen bg-slate-50 transition-colors dark:bg-slate-950">
       {isPreviewingOtherRole && (
         <div className="border-b border-amber-200 bg-amber-50 px-4 py-2 text-xs text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/70 dark:text-amber-200">
-          <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2 sm:px-2 lg:px-4">
+          <div className="mx-auto flex max-w-[1680px] flex-wrap items-center justify-between gap-2 sm:px-2 lg:px-4 2xl:px-6">
             <span className="inline-flex items-center gap-1.5 font-medium">
               <Eye className="h-3.5 w-3.5 shrink-0 text-amber-600 dark:text-amber-400" />
               Đang xem thử giao diện dưới quyền{' '}
@@ -319,7 +319,7 @@ export function App() {
         loggingOut={loggingOut}
       />
 
-      <main className="mx-auto max-w-7xl px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
+      <main className="mx-auto max-w-[1680px] px-4 py-6 sm:px-6 sm:py-8 lg:px-8 2xl:px-10">
         {activeTab === 'settings' ? (
           <SettingsView
             user={effectiveUser}

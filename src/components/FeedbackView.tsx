@@ -1,4 +1,12 @@
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ChangeEvent,
+  type FormEvent,
+} from 'react';
 import {
   MessageSquarePlus,
   Send,
@@ -8,6 +16,8 @@ import {
   Trash2,
   RefreshCw,
   MessageSquareText,
+  ImagePlus,
+  ZoomIn,
 } from 'lucide-react';
 import {
   FEEDBACK_CATEGORIES,
@@ -16,9 +26,11 @@ import {
   type User,
 } from '../../shared/types';
 import { api, ApiError } from '../lib/api';
+import { compressImageToWebpBase64 } from '../lib/image';
 import { RoleBadge } from './Badges';
 import { formatDateTime, getInitials } from '../lib/format';
 import { ConfirmModal } from './ConfirmModal';
+import { ImageLightbox } from './ImageLightbox';
 
 interface FeedbackViewProps {
   user: User;
@@ -26,8 +38,12 @@ interface FeedbackViewProps {
   onSessionExpired: () => void;
 }
 
+const MAX_IMAGES = 6;
+
 export function FeedbackView({ user, onNotify, onSessionExpired }: FeedbackViewProps) {
   const isAdmin = user.role === 'Admin';
+  const createFileInputRef = useRef<HTMLInputElement | null>(null);
+  const replyFileInputRef = useRef<HTMLInputElement | null>(null);
 
   const [allFeedbacks, setAllFeedbacks] = useState<FeedbackItem[]>([]);
   const [loading, setLoading] = useState(true);
@@ -38,14 +54,22 @@ export function FeedbackView({ user, onNotify, onSessionExpired }: FeedbackViewP
   const [title, setTitle] = useState('');
   const [category, setCategory] = useState(FEEDBACK_CATEGORIES[0]);
   const [content, setContent] = useState('');
+  const [images, setImages] = useState<string[]>([]);
+  const [processingImage, setProcessingImage] = useState(false);
   const [submitting, setSubmitting] = useState(false);
 
   // Admin reply state
   const [replyingId, setReplyingId] = useState<string | null>(null);
   const [replyText, setReplyText] = useState('');
+  const [replyImages, setReplyImages] = useState<string[]>([]);
   const [replySubmitting, setReplySubmitting] = useState(false);
 
-  // Delete state
+  // Lightbox & Delete state
+  const [lightboxState, setLightboxState] = useState<{
+    images: string[];
+    index: number;
+    title: string;
+  } | null>(null);
   const [deletingItem, setDeletingItem] = useState<FeedbackItem | null>(null);
 
   const fetchFeedbacks = useCallback(
@@ -58,7 +82,6 @@ export function FeedbackView({ user, onNotify, onSessionExpired }: FeedbackViewP
         if (isAdmin) {
           setAllFeedbacks(res.feedbacks);
         } else {
-          // Ensure Admin previewing as Leader/User only sees their own feedbacks
           setAllFeedbacks(
             res.feedbacks.filter(
               (f) => f.created_by_email.toLowerCase() === user.email.toLowerCase()
@@ -91,6 +114,56 @@ export function FeedbackView({ user, onNotify, onSessionExpired }: FeedbackViewP
     };
   }, [fetchFeedbacks]);
 
+  async function addImagesToList(
+    files: Array<File | Blob>,
+    current: string[],
+    setter: React.Dispatch<React.SetStateAction<string[]>>
+  ) {
+    if (files.length === 0) return;
+    const remaining = Math.max(0, MAX_IMAGES - current.length);
+    if (remaining === 0) {
+      onNotify('error', `Chỉ được đính kèm tối đa ${MAX_IMAGES} ảnh.`);
+      return;
+    }
+    setProcessingImage(true);
+    try {
+      const compressed = await Promise.all(
+        files.slice(0, remaining).map((f) => compressImageToWebpBase64(f))
+      );
+      setter((prev) => [...prev, ...compressed].slice(0, MAX_IMAGES));
+    } catch (err) {
+      onNotify('error', err instanceof Error ? err.message : 'Không thể xử lý ảnh.');
+    } finally {
+      setProcessingImage(false);
+    }
+  }
+
+  // Ctrl + V screenshot paste support (routes to reply box if Admin is replying, else create form)
+  useEffect(() => {
+    function handlePaste(e: ClipboardEvent) {
+      const items = e.clipboardData?.items;
+      if (!items) return;
+      const blobs: Blob[] = [];
+      for (let i = 0; i < items.length; i++) {
+        if (items[i].type.startsWith('image/')) {
+          const blob = items[i].getAsFile();
+          if (blob) blobs.push(blob);
+        }
+      }
+      if (blobs.length === 0) return;
+
+      if (isAdmin && replyingId) {
+        e.preventDefault();
+        addImagesToList(blobs, replyImages, setReplyImages);
+      } else if (!isAdmin) {
+        e.preventDefault();
+        addImagesToList(blobs, images, setImages);
+      }
+    }
+    window.addEventListener('paste', handlePaste);
+    return () => window.removeEventListener('paste', handlePaste);
+  });
+
   const openCount = useMemo(
     () => allFeedbacks.filter((f) => f.status === 'Open').length,
     [allFeedbacks]
@@ -105,6 +178,20 @@ export function FeedbackView({ user, onNotify, onSessionExpired }: FeedbackViewP
     [allFeedbacks, statusFilter]
   );
 
+  function handleCreateFileChange(e: ChangeEvent<HTMLInputElement>) {
+    if (e.target.files && e.target.files.length > 0) {
+      addImagesToList(Array.from(e.target.files), images, setImages);
+    }
+    e.target.value = '';
+  }
+
+  function handleReplyFileChange(e: ChangeEvent<HTMLInputElement>) {
+    if (e.target.files && e.target.files.length > 0) {
+      addImagesToList(Array.from(e.target.files), replyImages, setReplyImages);
+    }
+    e.target.value = '';
+  }
+
   async function handleCreateFeedback(e: FormEvent) {
     e.preventDefault();
     if (!title.trim() || !content.trim()) {
@@ -118,10 +205,12 @@ export function FeedbackView({ user, onNotify, onSessionExpired }: FeedbackViewP
         title: title.trim(),
         category,
         content: content.trim(),
+        images,
       });
       setAllFeedbacks((prev) => [res.feedback, ...prev]);
       setTitle('');
       setContent('');
+      setImages([]);
       setCategory(FEEDBACK_CATEGORIES[0]);
       onNotify('success', 'Đã gửi góp ý tới Admin thành công!');
     } catch (err) {
@@ -138,6 +227,7 @@ export function FeedbackView({ user, onNotify, onSessionExpired }: FeedbackViewP
   function startReply(item: FeedbackItem) {
     setReplyingId(item.id);
     setReplyText(item.admin_reply || '');
+    setReplyImages(Array.isArray(item.reply_images) ? item.reply_images : []);
   }
 
   async function handleSendReply(item: FeedbackItem) {
@@ -148,10 +238,11 @@ export function FeedbackView({ user, onNotify, onSessionExpired }: FeedbackViewP
 
     setReplySubmitting(true);
     try {
-      const res = await api.replyFeedback(item.id, replyText.trim());
+      const res = await api.replyFeedback(item.id, replyText.trim(), replyImages);
       setAllFeedbacks((prev) => prev.map((f) => (f.id === res.feedback.id ? res.feedback : f)));
       setReplyingId(null);
       setReplyText('');
+      setReplyImages([]);
       onNotify('success', `Đã gửi phản hồi cho ${item.created_by_name}.`);
     } catch (err) {
       if (err instanceof ApiError && (err.status === 401 || err.code === 'NOT_WHITELISTED')) {
@@ -185,17 +276,17 @@ export function FeedbackView({ user, onNotify, onSessionExpired }: FeedbackViewP
     'block w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 focus:outline-none dark:border-slate-700 dark:bg-slate-800/90 dark:text-slate-100 dark:placeholder:text-slate-500';
 
   return (
-    <div className="mx-auto max-w-5xl space-y-6">
+    <div className="mx-auto max-w-6xl space-y-6">
       {/* Header */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h1 className="text-xl font-bold tracking-tight text-slate-900 sm:text-2xl dark:text-white">
-            {isAdmin ? 'Hộp thư Góp ý từ Team' : 'Góp ý cho Admin'}
+            {isAdmin ? 'Hộp thư Góp ý nâng cấp Website' : 'Góp ý nâng cấp Website'}
           </h1>
           <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
             {isAdmin
-              ? 'Đọc toàn bộ góp ý, báo lỗi hoặc đề xuất từ Leader và User, và phản hồi trực tiếp.'
-              : 'Gửi góp ý cải tiến, báo lỗi hoặc đề xuất trực tiếp tới Admin và theo dõi phản hồi.'}
+              ? 'Theo dõi báo lỗi, yêu cầu chỉnh sửa và đề xuất tính năng mới cho website từ Leader & User.'
+              : 'Báo lỗi, góp ý chỉnh sửa hoặc đề xuất tính năng mới để nâng cấp website Hỗ Trợ Team SS-02.'}
           </p>
         </div>
 
@@ -220,10 +311,10 @@ export function FeedbackView({ user, onNotify, onSessionExpired }: FeedbackViewP
             </div>
             <div>
               <h2 className="text-base font-semibold text-slate-900 dark:text-white">
-                Gửi góp ý mới
+                Gửi góp ý sửa / nâng cấp website
               </h2>
               <p className="text-xs text-slate-500 dark:text-slate-400">
-                Góp ý chỉ hiển thị riêng giữa bạn và Admin.
+                Dành riêng cho việc báo lỗi, góp ý chỉnh sửa hoặc đề xuất cập nhật website này (chỉ hiển thị giữa bạn và Admin).
               </p>
             </div>
           </div>
@@ -244,7 +335,7 @@ export function FeedbackView({ user, onNotify, onSessionExpired }: FeedbackViewP
                   maxLength={200}
                   value={title}
                   onChange={(e) => setTitle(e.target.value)}
-                  placeholder="VD: Đề xuất thêm bộ lọc theo dịch vụ POS..."
+                  placeholder="VD: Sửa lỗi hiển thị trên điện thoại hoặc thêm nút lọc nhanh..."
                   className={`mt-1.5 ${inputClass}`}
                 />
               </div>
@@ -285,15 +376,99 @@ export function FeedbackView({ user, onNotify, onSessionExpired }: FeedbackViewP
                 maxLength={3000}
                 value={content}
                 onChange={(e) => setContent(e.target.value)}
-                placeholder="Mô tả chi tiết ý kiến đóng góp hoặc vấn đề bạn gặp phải..."
+                placeholder="Mô tả chi tiết lỗi gặp phải hoặc tính năng bạn muốn chỉnh sửa / cập nhật cho website (bấm Ctrl + V để dán ảnh chụp màn hình)..."
                 className={`mt-1.5 resize-y ${inputClass}`}
               />
+            </div>
+
+            {/* Inline WebP Base64 Image Attachment */}
+            <div>
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <span className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+                    Ảnh đính kèm
+                  </span>
+                  <span className="rounded-full bg-indigo-50 px-2 py-0.5 text-[11px] font-semibold text-indigo-700 dark:bg-indigo-950/80 dark:text-indigo-300">
+                    {images.length} ảnh
+                  </span>
+                </div>
+
+                <button
+                  type="button"
+                  disabled={processingImage || images.length >= MAX_IMAGES}
+                  onClick={() => createFileInputRef.current?.click()}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+                >
+                  <ImagePlus className="h-3.5 w-3.5 text-indigo-500" />
+                  <span>Chọn ảnh</span>
+                </button>
+                <input
+                  ref={createFileInputRef}
+                  type="file"
+                  accept="image/*"
+                  multiple
+                  onChange={handleCreateFileChange}
+                  className="hidden"
+                />
+              </div>
+
+              <div className="mt-2 rounded-xl border border-dashed border-slate-300 bg-slate-50/70 p-3 text-center text-xs text-slate-500 dark:border-slate-700 dark:bg-slate-800/40 dark:text-slate-400">
+                {processingImage ? (
+                  <span>Đang nén ảnh WebP...</span>
+                ) : (
+                  <span>
+                    Nhấn <strong className="text-slate-700 dark:text-slate-200">Ctrl + V</strong> để
+                    dán trực tiếp ảnh chụp màn hình (tự nén WebP sang mã Base64 siêu nhẹ — không
+                    tốn Storage).
+                  </span>
+                )}
+              </div>
+
+              {images.length > 0 && (
+                <div className="mt-3 grid grid-cols-3 gap-2.5 sm:grid-cols-5">
+                  {images.map((src, idx) => (
+                    <div
+                      key={`${idx}-${src.slice(0, 28)}`}
+                      className="group relative aspect-video overflow-hidden rounded-xl border border-slate-200 bg-slate-100 dark:border-slate-700 dark:bg-slate-800"
+                    >
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setLightboxState({
+                            images,
+                            index: idx,
+                            title: title || 'Xem trước ảnh góp ý',
+                          })
+                        }
+                        className="block h-full w-full"
+                      >
+                        <img
+                          src={src}
+                          alt={`Ảnh góp ý ${idx + 1}`}
+                          className="h-full w-full object-cover transition-transform group-hover:scale-105"
+                        />
+                        <span className="pointer-events-none absolute inset-0 flex items-center justify-center bg-slate-950/35 opacity-0 transition-opacity group-hover:opacity-100">
+                          <ZoomIn className="h-5 w-5 text-white" />
+                        </span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setImages((prev) => prev.filter((_, i) => i !== idx))}
+                        title="Xóa ảnh"
+                        className="absolute right-1.5 top-1.5 z-10 flex h-6 w-6 items-center justify-center rounded-full bg-slate-900/75 text-white hover:bg-rose-600"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
 
             <div className="flex justify-end">
               <button
                 type="submit"
-                disabled={submitting}
+                disabled={submitting || processingImage}
                 className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm hover:bg-indigo-700 disabled:opacity-50"
               >
                 <Send className="h-4 w-4" />
@@ -377,6 +552,8 @@ export function FeedbackView({ user, onNotify, onSessionExpired }: FeedbackViewP
           {visibleFeedbacks.map((fb) => {
             const isReplying = replyingId === fb.id;
             const canDelete = isAdmin || fb.status === 'Open';
+            const fbImages = Array.isArray(fb.images) ? fb.images : [];
+            const fbReplyImages = Array.isArray(fb.reply_images) ? fb.reply_images : [];
 
             return (
               <article
@@ -437,6 +614,31 @@ export function FeedbackView({ user, onNotify, onSessionExpired }: FeedbackViewP
                   {fb.content}
                 </p>
 
+                {/* Feedback attached images (interactive Lightbox) */}
+                {fbImages.length > 0 && (
+                  <div className="mt-3 grid grid-cols-2 gap-2.5 sm:grid-cols-4 md:grid-cols-5">
+                    {fbImages.map((src, idx) => (
+                      <button
+                        key={`${idx}-${src.slice(0, 28)}`}
+                        type="button"
+                        onClick={() =>
+                          setLightboxState({ images: fbImages, index: idx, title: fb.title })
+                        }
+                        className="group relative aspect-video overflow-hidden rounded-xl border border-slate-200 bg-slate-100 dark:border-slate-700 dark:bg-slate-800"
+                      >
+                        <img
+                          src={src}
+                          alt={`Ảnh đính kèm ${idx + 1}`}
+                          className="h-full w-full object-cover transition-transform duration-200 group-hover:scale-105"
+                        />
+                        <span className="pointer-events-none absolute inset-0 flex items-center justify-center bg-slate-950/35 opacity-0 transition-opacity group-hover:opacity-100">
+                          <ZoomIn className="h-5 w-5 text-white" />
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                )}
+
                 {/* Admin Reply Display */}
                 {fb.admin_reply && !isReplying && (
                   <div className="mt-4 rounded-xl border border-indigo-200/80 bg-indigo-50/60 p-4 dark:border-indigo-900/60 dark:bg-indigo-950/40">
@@ -451,43 +653,132 @@ export function FeedbackView({ user, onNotify, onSessionExpired }: FeedbackViewP
                     <p className="mt-1.5 whitespace-pre-wrap text-sm leading-relaxed text-slate-800 dark:text-slate-100">
                       {fb.admin_reply}
                     </p>
+                    {fbReplyImages.length > 0 && (
+                      <div className="mt-3 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+                        {fbReplyImages.map((src, idx) => (
+                          <button
+                            key={`${idx}-${src.slice(0, 28)}`}
+                            type="button"
+                            onClick={() =>
+                              setLightboxState({
+                                images: fbReplyImages,
+                                index: idx,
+                                title: `Phản hồi: ${fb.title}`,
+                              })
+                            }
+                            className="group relative aspect-video overflow-hidden rounded-xl border border-indigo-200 bg-slate-100 dark:border-indigo-800 dark:bg-slate-800"
+                          >
+                            <img
+                              src={src}
+                              alt={`Ảnh phản hồi ${idx + 1}`}
+                              className="h-full w-full object-cover transition-transform duration-200 group-hover:scale-105"
+                            />
+                            <span className="pointer-events-none absolute inset-0 flex items-center justify-center bg-slate-950/35 opacity-0 transition-opacity group-hover:opacity-100">
+                              <ZoomIn className="h-5 w-5 text-white" />
+                            </span>
+                          </button>
+                        ))}
+                      </div>
+                    )}
                   </div>
                 )}
 
-                {/* Admin Reply Action / Inline Editor */}
+                {/* Admin Reply Action / Inline Editor (with optional Ctrl+V / image upload) */}
                 {isAdmin && (
                   <div className="mt-4 border-t border-slate-100 pt-3.5 dark:border-slate-800">
                     {isReplying ? (
-                      <div className="space-y-2.5">
+                      <div className="space-y-3">
                         <textarea
                           rows={3}
                           value={replyText}
                           onChange={(e) => setReplyText(e.target.value)}
-                          placeholder="Nhập phản hồi của Admin..."
+                          placeholder="Nhập phản hồi của Admin (bấm Ctrl + V để dán thêm ảnh minh họa nếu cần)..."
                           autoFocus
                           className={`resize-y ${inputClass}`}
                         />
-                        <div className="flex items-center justify-end gap-2">
-                          <button
-                            type="button"
-                            disabled={replySubmitting}
-                            onClick={() => {
-                              setReplyingId(null);
-                              setReplyText('');
-                            }}
-                            className="rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
-                          >
-                            Hủy
-                          </button>
-                          <button
-                            type="button"
-                            disabled={replySubmitting}
-                            onClick={() => handleSendReply(fb)}
-                            className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-50"
-                          >
-                            <Send className="h-3.5 w-3.5" />
-                            <span>{replySubmitting ? 'Đang gửi...' : 'Gửi phản hồi'}</span>
-                          </button>
+
+                        {replyImages.length > 0 && (
+                          <div className="grid grid-cols-3 gap-2 sm:grid-cols-5">
+                            {replyImages.map((src, idx) => (
+                              <div
+                                key={`${idx}-${src.slice(0, 28)}`}
+                                className="group relative aspect-video overflow-hidden rounded-xl border border-slate-200 bg-slate-100 dark:border-slate-700 dark:bg-slate-800"
+                              >
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setLightboxState({
+                                      images: replyImages,
+                                      index: idx,
+                                      title: 'Xem trước ảnh phản hồi',
+                                    })
+                                  }
+                                  className="block h-full w-full"
+                                >
+                                  <img
+                                    src={src}
+                                    alt={`Ảnh phản hồi ${idx + 1}`}
+                                    className="h-full w-full object-cover"
+                                  />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setReplyImages((prev) => prev.filter((_, i) => i !== idx))
+                                  }
+                                  className="absolute right-1 top-1 flex h-5 w-5 items-center justify-center rounded-full bg-slate-900/75 text-white hover:bg-rose-600"
+                                >
+                                  <Trash2 className="h-3 w-3" />
+                                </button>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div>
+                            <button
+                              type="button"
+                              disabled={processingImage || replyImages.length >= MAX_IMAGES}
+                              onClick={() => replyFileInputRef.current?.click()}
+                              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+                            >
+                              <ImagePlus className="h-3.5 w-3.5 text-indigo-500" />
+                              <span>Đính kèm ảnh ({replyImages.length})</span>
+                            </button>
+                            <input
+                              ref={replyFileInputRef}
+                              type="file"
+                              accept="image/*"
+                              multiple
+                              onChange={handleReplyFileChange}
+                              className="hidden"
+                            />
+                          </div>
+
+                          <div className="flex items-center gap-2">
+                            <button
+                              type="button"
+                              disabled={replySubmitting}
+                              onClick={() => {
+                                setReplyingId(null);
+                                setReplyText('');
+                                setReplyImages([]);
+                              }}
+                              className="rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+                            >
+                              Hủy
+                            </button>
+                            <button
+                              type="button"
+                              disabled={replySubmitting || processingImage}
+                              onClick={() => handleSendReply(fb)}
+                              className="inline-flex items-center gap-1.5 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white hover:bg-indigo-700 disabled:opacity-50"
+                            >
+                              <Send className="h-3.5 w-3.5" />
+                              <span>{replySubmitting ? 'Đang gửi...' : 'Gửi phản hồi'}</span>
+                            </button>
+                          </div>
                         </div>
                       </div>
                     ) : (
@@ -521,6 +812,15 @@ export function FeedbackView({ user, onNotify, onSessionExpired }: FeedbackViewP
         onConfirm={handleConfirmDelete}
         onCancel={() => setDeletingItem(null)}
       />
+
+      {lightboxState && (
+        <ImageLightbox
+          images={lightboxState.images}
+          initialIndex={lightboxState.index}
+          title={lightboxState.title}
+          onClose={() => setLightboxState(null)}
+        />
+      )}
     </div>
   );
 }

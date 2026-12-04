@@ -88,10 +88,10 @@ export interface DataRecord {
 export type FeedbackStatus = 'Open' | 'Replied';
 
 export const FEEDBACK_CATEGORIES: string[] = [
-  'Cải tiến hệ thống',
-  'Báo lỗi',
-  'Quy trình làm việc',
-  'Đề xuất tính năng',
+  'Báo lỗi website',
+  'Nâng cấp / Thêm tính năng',
+  'Cải thiện giao diện (UI/UX)',
+  'Tối ưu tốc độ / Hiển thị',
   'Khác',
 ];
 
@@ -105,6 +105,8 @@ export interface FeedbackItem {
   replied_by_name: string | null;
   replied_by_email: string | null;
   replied_at: string | null;
+  images?: string[];
+  reply_images?: string[];
   created_by_name: string;
   created_by_email: string;
   created_by_role: UserRole;

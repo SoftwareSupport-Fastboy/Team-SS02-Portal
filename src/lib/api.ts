@@ -101,6 +101,20 @@ function normalizeUser(row: Record<string, unknown>): User {
   };
 }
 
+function parseImagesField(raw: unknown): string[] {
+  let val = raw;
+  if (typeof val === 'string') {
+    try {
+      val = JSON.parse(val);
+    } catch {
+      val = [];
+    }
+  }
+  return Array.isArray(val)
+    ? val.filter((x): x is string => typeof x === 'string' && x.length > 0)
+    : [];
+}
+
 function normalizeFeedback(row: Record<string, unknown>): FeedbackItem {
   return {
     id: String(row.id),
@@ -112,6 +126,8 @@ function normalizeFeedback(row: Record<string, unknown>): FeedbackItem {
     replied_by_name: row.replied_by_name ? String(row.replied_by_name) : null,
     replied_by_email: row.replied_by_email ? String(row.replied_by_email) : null,
     replied_at: row.replied_at ? String(row.replied_at) : null,
+    images: parseImagesField(row.images),
+    reply_images: parseImagesField(row.reply_images),
     created_by_name: String(row.created_by_name || ''),
     created_by_email: String(row.created_by_email || '').toLowerCase(),
     created_by_role: (row.created_by_role as UserRole) || 'User',
@@ -497,6 +513,7 @@ export const api = {
     title: string;
     category: string;
     content: string;
+    images?: string[];
   }): Promise<{ feedback: FeedbackItem }> {
     const client = requireClient();
     const { data, error } = await client
@@ -505,6 +522,7 @@ export const api = {
         title: payload.title.trim(),
         category: payload.category,
         content: payload.content.trim(),
+        images: sanitizeInlineImages(payload.images),
         created_by_name: '',
         created_by_email: '',
         created_by_role: 'User',
@@ -518,11 +536,18 @@ export const api = {
     return { feedback: normalizeFeedback(data) };
   },
 
-  async replyFeedback(id: string, adminReply: string): Promise<{ feedback: FeedbackItem }> {
+  async replyFeedback(
+    id: string,
+    adminReply: string,
+    replyImages?: string[]
+  ): Promise<{ feedback: FeedbackItem }> {
     const client = requireClient();
     const { data, error } = await client
       .from('feedbacks')
-      .update({ admin_reply: adminReply.trim() })
+      .update({
+        admin_reply: adminReply.trim(),
+        ...(replyImages !== undefined ? { reply_images: sanitizeInlineImages(replyImages) } : {}),
+      })
       .eq('id', id)
       .select('*')
       .single();

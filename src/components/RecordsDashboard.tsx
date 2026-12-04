@@ -698,7 +698,7 @@ export function RecordsDashboard({
                         key={rec.id}
                         className="transition-colors hover:bg-slate-50/70 dark:hover:bg-slate-800/40"
                       >
-                        <td className="max-w-md px-5 py-4 align-top">
+                        <td className="max-w-2xl px-5 py-4 align-top">
                           <div className="flex flex-col gap-1.5">
                             <div className="flex items-start gap-2">
                               <button
